@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_more">More options</string>
+    <string name="settings_preview_caption">%1$s · %2$s</string>
+
+    <string name="settings_controls">Controls</string>
+    <string name="settings_floating">Floating</string>
+    <string name="settings_look">Look</string>
+
+    <string name="control_add">Add</string>
+    <string name="control_tile">Quick Settings tile</string>
+    <string name="control_tile_hint">Tap Volume in Quick Settings to open the panel.</string>
+    <string name="control_tile_manual">In Quick Settings, tap Edit and add Volume.</string>
+    <string name="control_tile_added">Added</string>
+    <string name="control_widget">Widgets</string>
+    <string name="control_add_strip">Add strip</string>
+    <string name="control_add_pill">Add pill</string>
+    <string name="control_widget_hint">Shows the level. The pill also steps volume from its top and bottom.</string>
+    <string name="control_widget_manual">Touch and hold the home screen, choose Widgets, then add Volume.</string>
+    <string name="control_widget_requested">Confirm in your launcher. If no prompt appears, tap Add again or add Volume from Widgets.</string>
+    <string name="control_widget_both">Strip and pill</string>
+    <string name="control_widget_strip">Strip</string>
+    <string name="control_widget_pill">Pill</string>
+    <string name="control_floating">Floating slider</string>
+    <string name="control_floating_hint">Drag over any app. Hides while the phone is locked.</string>
+    <string name="control_floating_permission">Needs permission to display over other apps.</string>
+    <string name="control_floating_permission_failed">Open Android Settings and allow Volume to display over other apps.</string>
+    <string name="control_floating_notifications">Notifications are off, so only this switch stops it.</string>
+    <string name="control_floating_failed">Couldn’t start</string>
+    <string name="control_floating_failed_hint">Couldn’t start last time. Try again.</string>
+
+    <string name="settings_floating_style">Style</string>
+    <string name="settings_floating_style_description">The handle opens a pill when you touch it. The bar stays on screen.</string>
+    <string name="settings_floating_handle">Edge handle</string>
+    <string name="settings_floating_bar">Bar</string>
+    <string name="settings_floating_edge">Edge</string>
+    <string name="settings_floating_edge_description">Touch and hold the handle or bar, then drag to move it. A full-length bar stays put.</string>
+    <string name="settings_edge_left">Left</string>
+    <string name="settings_edge_right">Right</string>
+    <string name="settings_edge_bottom">Bottom</string>
+
+    <string name="settings_orientation">Panel orientation</string>
+    <string name="settings_vertical">Vertical</string>
+    <string name="settings_horizontal">Horizontal</string>
+    <string name="settings_bar">Bar</string>
+    <string name="settings_bar_description">For the strip widget, its compact panel and the floating bar.</string>
+    <string name="settings_bar_length">Length</string>
+    <string name="settings_bar_length_short">Short</string>
+    <string name="settings_bar_length_medium">Medium</string>
+    <string name="settings_bar_length_full">Full</string>
+    <string name="settings_bar_thickness">Thickness</string>
+    <string name="settings_bar_thickness_ultra_thin">Ultra-thin</string>
+    <string name="settings_bar_thickness_slim">Slim</string>
+    <string name="settings_bar_thickness_regular">Regular</string>
+    <string name="settings_palette">Colors</string>
+    <string name="settings_material_you">Material You</string>
+    <string name="settings_amoled">AMOLED</string>
+    <string name="settings_dracula">Dracula</string>
+    <string name="settings_nord">Nord</string>
+    <string name="settings_ayu">Ayu</string>
+    <string name="settings_wallpaper">Wallpaper accents</string>
+    <string name="settings_wallpaper_unavailable">Requires Android 12 or later.</string>
+    <string name="settings_show_percentage">Show percentage</string>
+
+    <string name="settings_backup_export">Export settings</string>
+    <string name="settings_backup_import">Open backup</string>
+    <string name="settings_backup_exporting">Saving backup…</string>
+    <string name="settings_backup_reading">Checking backup…</string>
+    <string name="settings_backup_exported">Backup saved.</string>
+    <string name="settings_backup_restored">Settings restored.</string>
+    <string name="settings_backup_export_error">Couldn’t save the backup. Try another local folder.</string>
+    <string name="settings_backup_restore_error">Couldn’t restore settings. Open the backup again.</string>
+    <string name="settings_backup_open_error">Couldn’t read the file. Choose a local backup.</string>
+    <string name="settings_backup_invalid">Not a Volume backup. Your settings didn’t change.</string>
+    <string name="settings_backup_review">Replace settings?</string>
+    <string name="settings_preview_orientation">Panel orientation: %1$s</string>
+    <string name="settings_preview_bar_length">Bar length: %1$s</string>
+    <string name="settings_preview_bar_thickness">Bar thickness: %1$s</string>
+    <string name="settings_preview_show_percentage">Show percentage: %1$s</string>
+    <string name="settings_preview_palette">Colors: %1$s</string>
+    <string name="settings_preview_wallpaper">Wallpaper accents: %1$s</string>
+    <string name="settings_preview_floating_style">Floating style: %1$s</string>
+    <string name="settings_preview_floating_edge">Floating edge: %1$s</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_backup_confirm">Replace</string>
+    <string name="settings_cancel">Cancel</string>
+</resources>

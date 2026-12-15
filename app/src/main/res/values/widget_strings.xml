@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Tap to open the draggable media volume slider.</string>
+    <string name="widget_open_panel">Open draggable media volume slider</string>
+    <string name="widget_open_panel_with_level">Media volume: %1$s. Open draggable media volume slider</string>
+    <string name="widget_open_panel_no_level">Media volume level unavailable. Open draggable media volume slider</string>
+    <string name="pill_widget_description">Tap the top to raise and the bottom to lower media volume, or the middle for the slider. When the widget is too small for three buttons, any tap opens the slider.</string>
+    <string name="pill_widget_label">Volume pill</string>
+    <string name="pill_widget_raise">Raise media volume</string>
+    <string name="pill_widget_lower">Lower media volume</string>
+    <string name="widget_settings_done">Done</string>
+    <string name="widget_settings_opens">Opens</string>
+    <string name="widget_settings_opens_description">The compact strip is a thin bar for horizontal panels; vertical ones open in full.</string>
+    <string name="widget_settings_full_panel">Full panel</string>
+    <string name="widget_settings_compact_strip">Compact strip</string>
+    <string name="widget_settings_orientation_description">Widget’s own is vertical for the pill and horizontal for the strip.</string>
+    <string name="widget_settings_widget_default">Widget’s own</string>
+    <string name="widget_settings_app_setting">Same as app</string>
+    <string name="widget_settings_step_zones">Step zones</string>
+    <string name="widget_settings_step_zones_description">Tap the top or bottom to change volume. Off: any tap opens the panel.</string>
+</resources>

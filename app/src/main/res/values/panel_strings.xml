@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_media_volume">Media volume</string>
+    <string name="panel_level_display">%1$d / %2$d</string>
+    <string name="panel_level_description">%1$d of %2$d</string>
+    <string name="panel_volume_fixed">Media volume is fixed.</string>
+    <string name="panel_mute">Mute media</string>
+    <string name="panel_unmute">Unmute media</string>
+    <string name="output_phone_speaker">Phone speaker</string>
+    <string name="output_wired_headphones">Wired headphones</string>
+    <string name="output_usb">USB audio</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_other">Media output</string>
+    <string name="panel_settings">Volume settings</string>
+</resources>

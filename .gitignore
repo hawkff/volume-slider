@@ -1,0 +1,27 @@
+# Android and Gradle
+.gradle/
+.kotlin/
+build/
+.externalNativeBuild/
+.cxx/
+captures/
+local.properties
+*.apk
+*.aab
+
+# Signing keys and local credentials
+*.jks
+*.keystore
+*.p12
+key.properties
+keystore.properties
+signing.properties
+.env
+.env.*
+!.env.example
+
+# Editors and filesystem metadata
+.idea/
+*.iml
+.DS_Store
+._*

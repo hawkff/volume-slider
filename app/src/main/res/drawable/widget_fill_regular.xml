@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A scale keeps both ends of the fill round at every level; a clip would cut the leading end square. -->
+<scale xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/widget_rail_regular"
+    android:scaleGravity="start"
+    android:scaleWidth="100%" />

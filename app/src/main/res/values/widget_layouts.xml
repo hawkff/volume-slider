@@ -1,0 +1,4 @@
+<resources>
+    <item name="widget_custom_colors" type="layout">@layout/widget_volume</item>
+    <item name="widget_pill_custom_colors" type="layout">@layout/widget_pill</item>
+</resources>

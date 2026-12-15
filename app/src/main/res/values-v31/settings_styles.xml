@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="VolumeSettingsTheme" parent="android:style/Theme.Material.NoActionBar">
+        <!-- Match the black launcher icon background so the launch splash has no gray frame. -->
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+    </style>
+</resources>

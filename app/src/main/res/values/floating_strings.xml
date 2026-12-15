@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_title">Floating volume slider</string>
+    <string name="floating_stop">Stop floating slider</string>
+    <string name="floating_notification_title">Floating volume slider is running</string>
+    <string name="floating_tile">Floating slider</string>
+    <string name="floating_open">Open volume slider</string>
+</resources>

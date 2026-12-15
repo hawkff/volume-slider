@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A scale keeps the pebble's top round at every level; a clip would cut it square. -->
+<scale xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/widget_pill_shape"
+    android:scaleGravity="bottom"
+    android:scaleHeight="100%" />

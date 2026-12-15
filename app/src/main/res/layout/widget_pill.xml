@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!--
+    A fixed-width pill keeps fully rounded ends at any widget size; the rest of the widget stays clear.
+    Each glyph comes twice, colored for the track and for the fill, so the host resolves both colors itself;
+    the provider only shows the one that matches what lies behind it.
+    -->
+    <FrameLayout
+        android:layout_width="56dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:importantForAccessibility="noHideDescendants">
+
+        <ImageView
+            android:id="@+id/widget_pill_track"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_shape"
+            android:tint="@color/widget_surface" />
+
+        <!-- The pebble sits 4 dp inside the track; PillGlyphs mirrors that inset. -->
+        <ImageView
+            android:id="@+id/widget_pill_fill"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:padding="4dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_fill"
+            android:tint="@color/widget_accent" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/widget_pill_raise_hint"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:alpha="0.7">
+
+                <ImageView
+                    android:id="@+id/widget_pill_plus"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_plus"
+                    android:tint="@color/widget_on_surface" />
+
+                <ImageView
+                    android:id="@+id/widget_pill_plus_on_fill"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_plus"
+                    android:tint="@color/widget_on_accent"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- The speaker and the percentage switch colors separately, so no compound drawable. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:orientation="vertical"
+                tools:ignore="UseCompoundDrawables">
+
+                <FrameLayout
+                    android:layout_width="20dp"
+                    android:layout_height="20dp">
+
+                    <ImageView
+                        android:id="@+id/widget_pill_speaker"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/panel_volume_high"
+                        android:tint="@color/widget_on_surface" />
+
+                    <ImageView
+                        android:id="@+id/widget_pill_speaker_on_fill"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/panel_volume_high"
+                        android:tint="@color/widget_on_accent"
+                        android:visibility="gone" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/widget_pill_percentage_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/widget_pill_percentage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/widget_on_surface"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/widget_pill_percentage_on_fill"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/widget_on_accent"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_pill_lower_hint"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:alpha="0.7">
+
+                <ImageView
+                    android:id="@+id/widget_pill_minus"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_minus"
+                    android:tint="@color/widget_on_surface" />
+
+                <ImageView
+                    android:id="@+id/widget_pill_minus_on_fill"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_minus"
+                    android:tint="@color/widget_on_accent"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Without step zones the whole widget opens the panel. -->
+    <ImageButton
+        android:id="@+id/widget_pill_open"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?android:attr/selectableItemBackground"
+        android:contentDescription="@string/widget_open_panel"
+        android:focusable="true" />
+
+    <LinearLayout
+        android:id="@+id/widget_pill_steps"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <ImageButton
+            android:id="@+id/widget_pill_raise"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/pill_widget_raise"
+            android:focusable="true" />
+
+        <!-- With step zones, only the middle band opens the panel, so each target has its own focus area. -->
+        <ImageButton
+            android:id="@+id/widget_pill_open_band"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/widget_open_panel"
+            android:focusable="true" />
+
+        <ImageButton
+            android:id="@+id/widget_pill_lower"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/pill_widget_lower"
+            android:focusable="true" />
+    </LinearLayout>
+</FrameLayout>
