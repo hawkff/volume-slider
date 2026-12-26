@@ -58,7 +58,14 @@ class SettingsRecreationTest {
         val document = File(app.cacheDir, "backup.json").apply { writeText("x".repeat(4096)) }
         val model = BackupModel(app)
         fun run(action: BackupAction) {
-            instrumentation.runOnMainSync { model.run(action, Uri.fromFile(document)) }
+            val pending = BackupDocument(action, Uri.fromFile(document))
+            instrumentation.runOnMainSync { model.receive(pending) }
+            if (action == BackupAction.EXPORT) {
+                val saved = Bundle().also(model::save)
+                assertEquals(pending, BackupModel(app).apply { restore(saved) }.pending)
+                assertEquals(4096L, document.length())
+                instrumentation.runOnMainSync { model.resume() }
+            }
             val end = SystemClock.uptimeMillis() + 5_000
             while (model.busy && SystemClock.uptimeMillis() < end) SystemClock.sleep(20)
         }

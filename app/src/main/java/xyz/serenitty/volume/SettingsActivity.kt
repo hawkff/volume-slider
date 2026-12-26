@@ -40,8 +40,24 @@ class SettingsActivity : ComponentActivity() {
         receiveDocument(BackupAction.IMPORT, it)
     }
 
+    private var startWhenFocused = false
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { setup.launchFloating() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // The permission result can arrive before Settings regains focus.
+            startWhenFocused = !isFinishing && isUnlocked()
+            window.decorView.post { startIfFocused() }
+        }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) startIfFocused()
+    }
+
+    private fun startIfFocused() {
+        if (!startWhenFocused || !hasWindowFocus() || !mayInteract()) return
+        startWhenFocused = false
+        setup.launchFloating()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +107,13 @@ class SettingsActivity : ComponentActivity() {
             WidgetLevelJob.ensureScheduled(this)
             VolumeWidget.refresh(this)
         }
+        backup.resume()
+    }
+
+    override fun onPause() {
+        startWhenFocused = false
+        backup.pause()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -157,10 +180,10 @@ class SettingsActivity : ComponentActivity() {
         backup.pickerAction = null
         if (result.resultCode != RESULT_OK) return
         val uri = result.data?.data
-        if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT || !isUnlocked()) {
+        if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT) {
             backup.status = action.error
         } else {
-            backup.run(action, uri)
+            backup.receive(BackupDocument(action, uri))
         }
     }
 }

@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -168,6 +169,20 @@ class FloatingVolumeViewTest {
             assertFalse(node.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
             assertFalse(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
             assertEquals(listOf(6), media.writes)
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 30)
+    fun rejectedAccessibilityStepAnnouncesTheCurrentLevel() {
+        instrumentation.runOnMainSync {
+            val media = FakeVolume(speaker)
+            val view = FloatingVolumeView(context, VolumeController(media), RecordingHost())
+            view.place(VolumeConfig(floatingStyle = FloatingStyle.BAR), available = 2000)
+            media.level = speaker.copy(current = 8)
+            assertFalse(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            assertTrue(media.writes.isEmpty())
+            assertEquals(context.getString(R.string.panel_level_description, 8, 15), view.stateDescription)
         }
     }
 

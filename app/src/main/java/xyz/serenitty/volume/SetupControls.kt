@@ -144,6 +144,7 @@ internal class SetupState(
 
     /** Also the answer to the notification prompt; the slider starts either way. */
     fun launchFloating() {
+        if (!allowed() || !activity.hasWindowFocus()) return
         FloatingVolumeService.launch(activity)
         refresh()
     }

@@ -4,10 +4,12 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -19,11 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -34,6 +43,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -42,7 +53,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -114,6 +127,7 @@ internal fun VolumePill(
     val presence = animateFloatAsState(if (audible) 1f else 0f, label = "volume pebble")
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    var muteBounds by remember { mutableStateOf<Rect?>(null) }
     val muteInteractions = remember { MutableInteractionSource() }
     val muteFocused by muteInteractions.collectIsFocusedAsState()
     val painter = remember { PebblePainter() }
@@ -165,9 +179,10 @@ internal fun VolumePill(
                 true
             }
             .focusable(enabled, interactions)
-            .pointerInput(volume, horizontal, rtl) {
+            .pointerInput(volume, horizontal, rtl, trackThickness) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    var tap = trackThickness == null && muteBounds?.contains(down.position) == true
                     val session = volume.startDrag()
                     val start = session.start
                     val length = (if (horizontal) size.width else size.height).toFloat()
@@ -177,8 +192,12 @@ internal fun VolumePill(
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         val delta = change.position - down.position
+                        if (delta.getDistance() > slop) tap = false
                         // A fast drag can cross the last step on release. A consumed up is a cancellation.
-                        if (!change.pressed && (!dragging || change.isConsumed)) break
+                        if (!change.pressed && (!dragging || change.isConsumed)) {
+                            if (tap && !change.isConsumed) volume.toggleMute(session)
+                            break
+                        }
                         if (!dragging) {
                             // A scrolling parent that already took this touch keeps it.
                             if (change.isConsumed) break
@@ -216,23 +235,27 @@ internal fun VolumePill(
             }
         }
         if (trackThickness == null) {
-            // The round end of the pill mutes. A drag that starts here still belongs to the pill, which cancels the click.
+            // The round end of the pill is the mute target. Any audible level puts the pebble under the glyph.
             Box(
                 Modifier
                     .align(if (horizontal) Alignment.CenterStart else Alignment.BottomCenter)
                     .then(if (horizontal) Modifier.fillMaxHeight() else Modifier.fillMaxWidth())
                     .aspectRatio(1f, matchHeightConstraintsFirst = horizontal)
-                    .clickable(muteInteractions, indication = null, enabled, role = Role.Button) { volume.toggleMute() },
+                    .onPlaced { muteBounds = it.boundsInParent() },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(48.dp).then(if (muteFocused) Modifier.border(2.dp, colors.onSurface, CircleShape) else Modifier),
+                    Modifier
+                        .size(48.dp)
+                        .muteControl(level, enabled, volume)
+                        // Touch goes through the pill's gesture above, so this control only takes focus and keys.
+                        .focusable(enabled, muteInteractions)
+                        .then(if (muteFocused) Modifier.border(2.dp, colors.onSurface, CircleShape) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Any audible level puts the pebble under the glyph.
                     Icon(
                         painterResource(volumeGlyph(level)),
-                        stringResource(if (audible) R.string.panel_mute else R.string.panel_unmute),
+                        contentDescription = null,
                         modifier = Modifier.size(28.dp),
                         tint = when {
                             !audible -> colors.onSurfaceVariant
@@ -243,5 +266,88 @@ internal fun VolumePill(
                 }
             }
         }
+    }
+}
+
+/**
+ * Button semantics plus Enter, Space and D-pad center for a mute control. Like a touch, the first key-down
+ * takes the press snapshot and the key-up toggles only if nothing changed in between.
+ */
+@Composable
+private fun Modifier.muteControl(level: VolumeLevel, enabled: Boolean, volume: VolumeController): Modifier {
+    val label = stringResource(if (level.current <= level.min) R.string.panel_unmute else R.string.panel_mute)
+    // The key that started the press and its snapshot; only that key's own release can complete it.
+    var press by remember { mutableStateOf<Pair<Key, DragSession>?>(null) }
+    LaunchedEffect(enabled) { if (!enabled) press = null }
+    return semantics {
+        role = Role.Button
+        contentDescription = label
+        if (enabled) onClick { volume.toggleMute(); true } else disabled()
+    }.onFocusChanged { if (!it.isFocused) press = null }.onKeyEvent { event ->
+        val activates = event.key == Key.Enter || event.key == Key.NumPadEnter ||
+            event.key == Key.Spacebar || event.key == Key.DirectionCenter
+        if (!enabled) press = null
+        if (!enabled || !activates) return@onKeyEvent false
+        when (event.type) {
+            // An auto-repeat after focus loss must not start a new press without a new physical key-down.
+            KeyEventType.KeyDown -> if (press == null && event.nativeKeyEvent.repeatCount == 0) {
+                press = event.key to volume.startDrag()
+            }
+            KeyEventType.KeyUp -> press?.takeIf { it.first == event.key }?.let { (_, session) ->
+                press = null
+                if (!event.nativeKeyEvent.isCanceled) volume.toggleMute(session)
+            }
+        }
+        true
+    }
+}
+
+/**
+ * A standalone 48 dp mute button. Touch-down takes a snapshot without writing; the release toggles mute
+ * only if the level and output are still what the press saw.
+ */
+@Composable
+internal fun MuteButton(volume: VolumeController) {
+    val level = volume.level
+    val colors = MaterialTheme.colorScheme
+    val enabled = level.adjustable && level.ceiling > level.min
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    Box(
+        Modifier.size(48.dp)
+            .clip(CircleShape)
+            .indication(interactions, ripple())
+            .muteControl(level, enabled, volume)
+            .focusable(enabled, interactions)
+            .then(if (focused) Modifier.border(2.dp, colors.onSurface, CircleShape) else Modifier)
+            .pointerInput(volume, enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val press = PressInteraction.Press(down.position)
+                    interactions.tryEmit(press)
+                    var ended = false
+                    try {
+                        val session = volume.startDrag()
+                        val up = waitForUpOrCancellation()
+                        interactions.tryEmit(if (up == null) PressInteraction.Cancel(press) else PressInteraction.Release(press))
+                        ended = true
+                        if (up != null) {
+                            up.consume()
+                            volume.toggleMute(session)
+                        }
+                    } finally {
+                        // A restarted gesture handler must not leave the ripple pressed.
+                        if (!ended) interactions.tryEmit(PressInteraction.Cancel(press))
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(volumeGlyph(level)),
+            contentDescription = null,
+            tint = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
+        )
     }
 }

@@ -495,25 +495,27 @@ internal class FloatingVolumeView(
             return true
         }
         val level = volume.level
-        when (action) {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> if (!volume.step(level, 1)) return false
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> if (!volume.step(level, -1)) return false
+        val handled = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> volume.step(level, 1)
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> volume.step(level, -1)
             AccessibilityAction.ACTION_SET_PROGRESS.id -> {
                 val requested = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN)
                     ?.takeIf { it.isFinite() } ?: return false
                 // Accessibility services may ask for fractions of a step; move at least one step their way.
                 val target = if (requested > level.current) ceil(requested).toInt() else floor(requested).toInt()
-                if (!volume.set(level, target)) return false
+                volume.set(level, target)
             }
             AccessibilityNodeInfo.ACTION_CLICK -> {
                 if (config.floatingStyle != FloatingStyle.HANDLE) return false
                 volume.toggleMute()
+                true
             }
             else -> return super.performAccessibilityAction(action, arguments)
         }
-        host.expand()
+        if (handled) host.expand()
+        // A stale request can fail and still bring back a newer system level.
         refresh()
-        return true
+        return handled
     }
 }
 

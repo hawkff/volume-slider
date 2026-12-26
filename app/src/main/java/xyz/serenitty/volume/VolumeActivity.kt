@@ -313,13 +313,7 @@ private fun HorizontalWidgetVolumePanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(shape = CircleShape, color = colors.surface) {
-                IconButton(onClick = { volume.toggleMute() }, Modifier.size(48.dp), enabled = level.adjustable) {
-                    Icon(
-                        painterResource(volumeGlyph(level)),
-                        stringResource(if (level.current <= level.min) R.string.panel_unmute else R.string.panel_mute),
-                        tint = colors.onSurface.copy(alpha = if (level.adjustable) 1f else 0.38f),
-                    )
-                }
+                MuteButton(volume)
             }
             VolumePill(
                 volume, percentage, horizontal = true, Modifier.weight(1f).height(48.dp),
