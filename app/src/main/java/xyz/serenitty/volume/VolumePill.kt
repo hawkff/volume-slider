@@ -97,8 +97,9 @@ internal fun VolumeLevel.description(resources: Resources, percentage: String?):
     if (max <= min) return resources.getString(R.string.panel_volume_fixed)
     val value = percentage ?: resources.getString(R.string.panel_level_description, current, max)
     if (limit == VolumeLimit.OFF) return value
-    val cap = if (percentage == null) limit.level(min, max).toString() else resources.getString(limit.label)
-    return resources.getString(R.string.panel_level_limited, value, cap)
+    val cap = limit.level(min, max)
+    val maximum = if (percentage == null) cap.toString() else copy(current = cap).percent(resources.configuration.locales[0])
+    return resources.getString(R.string.panel_level_limited, value, maximum)
 }
 
 @DrawableRes

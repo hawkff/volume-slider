@@ -161,15 +161,17 @@ class FloatingVolumeViewTest {
     @SdkSuppress(minSdkVersion = 30)
     fun theBarAnnouncesBothTheSystemLevelAndTheLimit() {
         instrumentation.runOnMainSync {
-            val capped = speaker.copy(current = 6, limits = mapOf(speaker.output.devices.single() to VolumeLimit.LOW))
+            // An 80% limit on an eight-step stream stops at 6/8 (75%).
+            val capped = speaker.copy(max = 8, current = 5, limits = mapOf(speaker.output.devices.single() to VolumeLimit.HIGH))
             val view = FloatingVolumeView(context, VolumeController(FakeVolume(capped)), RecordingHost())
             val bar = VolumeConfig(floatingStyle = FloatingStyle.BAR)
             view.place(bar, available = 2000)
-            val steps = context.getString(R.string.panel_level_description, 6, 15)
+            val steps = context.getString(R.string.panel_level_description, 5, 8)
             assertEquals(context.getString(R.string.panel_level_limited, steps, "6"), view.stateDescription)
             view.showAppearance(bar.copy(showPercentage = true))
-            val percent = capped.percent(context.resources.configuration.locales[0])
-            assertEquals(context.getString(R.string.panel_level_limited, percent, "40%"), view.stateDescription)
+            val locale = context.resources.configuration.locales[0]
+            val maxPercent = java.text.NumberFormat.getPercentInstance(locale).format(0.75)
+            assertEquals(context.getString(R.string.panel_level_limited, capped.percent(locale), maxPercent), view.stateDescription)
         }
     }
 
