@@ -32,7 +32,7 @@ Volume needs Android 9 or later. It has no internet permission.
 <table>
   <tr>
     <td><img src="docs/screenshots/controls.webp" width="168"
-      alt="Controls tab with the live pill and three control cards"></td>
+      alt="Controls tab with the live pill and setup cards"></td>
     <td><img src="docs/screenshots/look.webp" width="168"
       alt="Look tab with orientation, bar and color choices"></td>
     <td><img src="docs/screenshots/panel.webp" width="168"
@@ -57,7 +57,7 @@ Volume needs Android 9 or later. It has no internet permission.
 | --- | --- |
 | Quick Settings tile | Tap **Volume** to open the panel. Touch and hold it for Settings. |
 | Widgets | A strip that shows the level and opens the panel, and a pill that also steps the volume. Lock screens with a widget picker take both. |
-| Floating slider | An edge handle or a bar that stays over other apps. It is off until you start it. |
+| Floating slider | An optional handle or bar over other apps. |
 
 Opening any of them leaves the volume where it was. The tile and the widgets
 work without overlay permission and without a background service.
@@ -92,9 +92,12 @@ The same pill sits in Settings, in the panel and beside the edge handle.
 - **Tap the speaker** at its base to mute. Unmuting brings back the earlier
   level if nothing else changed the volume or the output in between. Otherwise
   it unmutes one step above silent.
-- **Output.** A label names where media plays, such as Phone speaker or your
-  Bluetooth headphones. If the output changes during a drag, the drag stops
-  until you touch the pill again.
+- **Switch outputs.** On Android 14 or later, tap the output name in Settings
+  or the panel to choose a speaker or headphones. Changing outputs ends a
+  drag. Touch the pill again to adjust the new output.
+- **Play or pause.** Tap the button beside the output in the panel. Android
+  sends the same command as a headset button. If no app handles it, nothing
+  plays. While the phone is locked, the panel controls volume only.
 - **Keys and screen readers.** Arrow keys move the level one step. TalkBack
   reads the pill as a slider with its value.
 
@@ -108,16 +111,20 @@ Pick the style and the edge on the **Floating** tab.
 - The **edge handle** is a thin strip at the edge of the screen. Tap it or
   swipe on it to open a pill beside it. A swipe that starts on the handle
   changes the volume at once. The pill closes 2 seconds after you let go, or
-  when you touch elsewhere.
+  when you touch elsewhere. Under **Edge handle**, choose a size and opacity.
 - The **bar** stays on screen and takes the same drag without the pill.
 
 Touch and hold the handle or the bar, then drag along the edge to move it.
 Volume remembers one position for portrait and one for landscape. A
 full-length bar spans its edge and stays put.
 
-The slider hides when the screen turns off and returns after you unlock. It
-stays off the lock screen and does not start by itself after a restart. While
-it runs, a quiet notification offers **Stop** and **Settings**.
+The slider hides when the screen turns off and returns after you unlock.
+To bring it back after a reboot, turn on **Floating → Start after a restart**.
+This is off by default and requires permission to display over other apps.
+
+While the slider runs, a quiet notification offers **Stop** and **Settings**.
+On Android 13 or later, Volume asks to show it when you turn the slider on in
+Settings. The slider works either way.
 
 ## Widgets
 
@@ -155,10 +162,17 @@ add the widget from the launcher's widget picker.
 
 | Tab | What it holds |
 | --- | --- |
-| Controls | The live pill, and a card each for the tile, the widgets and the floating slider. |
-| Floating | The floating slider's switch, style and edge. |
+| Controls | The live pill, control setup and volume limits. |
+| Floating | Style, edge, handle size and opacity, and startup after reboot. |
 | Look | Panel orientation, the bar, colors, wallpaper accents and percentages. |
 
+- **Volume limit** caps changes from Volume at 40%, 60% or 80% of the current
+  output's range. Pick **Off** to remove the limit. Choosing a limit leaves
+  the current volume alone. The side keys and other apps can go higher.
+  When several outputs play together, the lowest limit applies. Devices that
+  Android reports as the same output share a limit. Android can switch
+  outputs between the last check and the volume change, so the limit cannot
+  guarantee a safe listening level.
 - **Panel orientation** makes the pill vertical or horizontal in Settings and
   in the panel the tile opens.
 - **Bar** length and thickness apply to the strip widget, its compact panel
@@ -173,19 +187,20 @@ add the widget from the launcher's widget picker.
 
 ## Backup
 
-The ⋮ menu holds **Export settings** and **Open backup**. Export writes the
-Look settings and the floating slider's style and edge to a JSON file you
-choose. Open backup shows what the file contains before you tap **Replace**.
+The ⋮ menu holds **Export settings** and **Open backup**. Export saves your
+Look settings, floating style, edge, handle size and opacity to a JSON file.
+Open backup shows what the file contains before you tap **Replace**.
 
-A backup leaves out the floating slider's position, per-widget settings and
-permissions. Restoring one does not change the volume, grant a permission or
-start the floating slider.
+Output limits, startup after reboot, slider position, widget settings and
+permissions stay on the device. Restoring a backup does not change the volume
+or start the floating slider.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
 | Change audio settings | To set media volume. |
+| Run at startup | To start the floating slider after reboot if you opt in. |
 | Display over other apps | For the floating slider. You grant it in Android's settings, and the tile and widgets work without it. |
 | Notifications and foreground service | For the notification that keeps the floating slider running and lets you stop it. |
 
@@ -193,7 +208,7 @@ Volume doesn't request internet access.
 
 ## Build
 
-Install Android SDK Platform 36 and point `JAVA_HOME` at JDK 21, then run:
+Install Android SDK Platform 37 and point `JAVA_HOME` at JDK 21, then run:
 
 ```sh
 ./gradlew assembleDebug
