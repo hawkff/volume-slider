@@ -143,7 +143,7 @@ internal class FloatingVolumeView(
         val level = volume.level
         if (!force && level == displayed) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            stateDescription = describe(level)
+            stateDescription = level.description(resources, percentage(level))
         } else if (displayed != null && displayed?.current != level.current) {
             // Like ProgressBar before Android 11: announce a new value, not every reread.
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED)
@@ -307,10 +307,6 @@ internal class FloatingVolumeView(
     }
 
     private fun percentage(level: VolumeLevel): String? = config.percentage(level, resources.configuration)
-
-    private fun describe(level: VolumeLevel): String = percentage(level) ?: if (level.max > level.min) {
-        context.getString(R.string.panel_level_description, level.current, level.max)
-    } else context.getString(R.string.panel_volume_fixed)
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)

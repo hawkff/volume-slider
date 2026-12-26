@@ -1,5 +1,6 @@
 package xyz.serenitty.volume
 
+import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -47,6 +48,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -90,6 +92,15 @@ internal fun dragClaim(dx: Float, dy: Float, slop: Float, horizontal: Boolean): 
     }
 }
 
+/** Announce the actual system level even when the side keys have taken it above the limit. */
+internal fun VolumeLevel.description(resources: Resources, percentage: String?): String {
+    if (max <= min) return resources.getString(R.string.panel_volume_fixed)
+    val value = percentage ?: resources.getString(R.string.panel_level_description, current, max)
+    if (limit == VolumeLimit.OFF) return value
+    val cap = if (percentage == null) limit.level(min, max).toString() else resources.getString(limit.label)
+    return resources.getString(R.string.panel_level_limited, value, cap)
+}
+
 @DrawableRes
 internal fun volumeGlyph(level: VolumeLevel): Int = when {
     level.current <= level.min -> R.drawable.panel_volume_off
@@ -115,11 +126,7 @@ internal fun VolumePill(
     val title = stringResource(R.string.panel_media_volume)
     val span = level.ceiling - level.min
     val enabled = level.adjustable && span > 0
-    val description = percentage ?: if (level.max > level.min) {
-        stringResource(R.string.panel_level_description, level.current, level.max)
-    } else {
-        stringResource(R.string.panel_volume_fixed)
-    }
+    val description = level.description(LocalResources.current, percentage)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val audible = level.current > level.min
     // Both are read only while drawing, so an animating level redraws the pill without recomposing it.

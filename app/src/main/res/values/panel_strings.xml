@@ -3,6 +3,7 @@
     <string name="panel_media_volume">Media volume</string>
     <string name="panel_level_display">%1$d / %2$d</string>
     <string name="panel_level_description">%1$d of %2$d</string>
+    <string name="panel_level_limited">%1$s. Limit: %2$s.</string>
     <string name="panel_volume_fixed">Media volume is fixed.</string>
     <string name="panel_mute">Mute media</string>
     <string name="panel_unmute">Unmute media</string>
