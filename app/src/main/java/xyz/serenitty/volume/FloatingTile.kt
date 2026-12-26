@@ -1,6 +1,5 @@
 package xyz.serenitty.volume
 
-import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -57,21 +56,9 @@ class FloatingTile : TileService() {
             FloatingVolumeService.State.STARTING -> Unit
             // A start can fail after the click returned, when the tile may no longer open anything; the next click
             // shows Settings, which explains the failure, instead of retrying blindly.
-            FloatingVolumeService.State.FAILED -> openSettings()
-            FloatingVolumeService.State.STOPPED -> if (!FloatingVolumeService.launch(this)) openSettings()
+            FloatingVolumeService.State.FAILED -> openAndCollapse(SettingsActivity::class.java)
+            FloatingVolumeService.State.STOPPED -> if (!FloatingVolumeService.launch(this)) openAndCollapse(SettingsActivity::class.java)
         }
         refresh()
-    }
-
-    private fun openSettings() {
-        val settings = Intent(this, SettingsActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, settings, PendingIntent.FLAG_IMMUTABLE))
-        } else {
-            // The PendingIntent overload does not exist before Android 14.
-            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
-            startActivityAndCollapse(settings)
-        }
     }
 }

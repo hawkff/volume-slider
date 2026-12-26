@@ -62,7 +62,14 @@ class VolumeActivityWidgetPanelTest {
                             context.getString(R.string.panel_level_description, level.current, level.max)
                         } else context.getString(R.string.panel_volume_fixed)
                         val percentage = level.percent(context.resources.configuration.locales[0])
-                        val expected = if (showPercentage) percentage ?: steps else steps
+                        val value = if (showPercentage) percentage ?: steps else steps
+                        val expected = if (level.limit == VolumeLimit.OFF || level.max <= level.min) value else {
+                            val cap = level.limit.level(level.min, level.max)
+                            val maximum = if (showPercentage) {
+                                level.copy(current = cap).percent(context.resources.configuration.locales[0])
+                            } else cap.toString()
+                            context.getString(R.string.panel_level_limited, value, maximum)
+                        }
                         expected == slider.stateDescription?.toString() && level.current.toFloat() == slider.rangeInfo.current
                     }
                 }

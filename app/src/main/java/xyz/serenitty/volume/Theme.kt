@@ -65,25 +65,25 @@ internal fun volumeColorScheme(palette: Palette, dark: Boolean, wallpaper: Color
             surface = Color.Black,
             raisedSurface = lerp(Color(0xFF26262B), wallpaper?.primary ?: Color(0xFFE2E7F1), 0.06f),
             onSurface = Color(0xFFF1F2F4), outline = Color(0xFF8F97A6),
-            primary = Color(0xFFE2E7F1), secondary = Color(0xFFBFC7D6), tertiary = Color(0xFFC6D8EF),
+            primary = Color(0xFFE2E7F1),
             wallpaper = wallpaper,
         )
         Palette.DRACULA -> namedColors(
             surface = Color(0xFF282A36), raisedSurface = Color(0xFF44475A),
             onSurface = Color(0xFFF8F8F2), outline = Color(0xFF9499B7),
-            primary = Color(0xFFBD93F9), secondary = Color(0xFFFF79C6), tertiary = Color(0xFF8BE9FD),
+            primary = Color(0xFFBD93F9),
             wallpaper = wallpaper,
         )
         Palette.NORD -> namedColors(
             surface = Color(0xFF2E3440), raisedSurface = Color(0xFF434C5E),
             onSurface = Color(0xFFECEFF4), outline = Color(0xFF909DB0),
-            primary = Color(0xFF88C0D0), secondary = Color(0xFF81A1C1), tertiary = Color(0xFFA3BE8C),
+            primary = Color(0xFF88C0D0),
             wallpaper = wallpaper,
         )
         Palette.AYU -> namedColors(
             surface = Color(0xFF0B0E14), raisedSurface = Color(0xFF262E38),
             onSurface = Color(0xFFDFDDD4), outline = Color(0xFF81909B),
-            primary = Color(0xFFFFB454), secondary = Color(0xFF95A6B9), tertiary = Color(0xFFAAD94C),
+            primary = Color(0xFFFFB454),
             wallpaper = wallpaper,
         )
     }
@@ -94,27 +94,12 @@ private fun namedColors(
     onSurface: Color,
     outline: Color,
     primary: Color,
-    secondary: Color,
-    tertiary: Color,
     wallpaper: ColorScheme?,
 ): ColorScheme {
-    val accents = wallpaper ?: staticAccents(primary, secondary, tertiary)
-    // Material uses secondaryContainer for the slider's inactive track and tonal buttons.
-    val track = if (accents.secondaryContainer.contrastAgainst(raisedSurface) >= 3f) {
-        accents.secondaryContainer
-    } else {
-        (1..8).asSequence()
-            .map { lerp(accents.secondaryContainer, accents.secondary, it / 8f) }
-            .firstOrNull { it.contrastAgainst(raisedSurface) >= 3f } ?: Color.White
-    }
+    // Volume draws with the primary accent only; the other accent roles never reach the screen.
+    val accents = wallpaper ?: darkColorScheme(primary = primary, onPrimary = Color.Black)
     return accents.copy(
         onPrimary = accents.onPrimary.readableOn(accents.primary),
-        onPrimaryContainer = accents.onPrimaryContainer.readableOn(accents.primaryContainer),
-        onSecondary = accents.onSecondary.readableOn(accents.secondary),
-        secondaryContainer = track,
-        onSecondaryContainer = accents.onSecondaryContainer.readableOn(track),
-        onTertiary = accents.onTertiary.readableOn(accents.tertiary),
-        onTertiaryContainer = accents.onTertiaryContainer.readableOn(accents.tertiaryContainer),
         background = surface,
         onBackground = onSurface,
         surface = surface,
@@ -133,28 +118,6 @@ private fun namedColors(
         outlineVariant = lerp(raisedSurface, outline, 0.55f),
         inverseSurface = onSurface,
         inverseOnSurface = surface,
-        inversePrimary = accents.inversePrimary.readableOn(onSurface),
-    )
-}
-
-private fun staticAccents(primary: Color, secondary: Color, tertiary: Color): ColorScheme {
-    val primaryContainer = lerp(Color.Black, primary, 0.45f)
-    val secondaryContainer = lerp(Color.Black, secondary, 0.45f)
-    val tertiaryContainer = lerp(Color.Black, tertiary, 0.45f)
-    return darkColorScheme(
-        primary = primary, onPrimary = Color.Black,
-        primaryContainer = primaryContainer, onPrimaryContainer = primary,
-        secondary = secondary, onSecondary = Color.Black,
-        secondaryContainer = secondaryContainer, onSecondaryContainer = secondary,
-        tertiary = tertiary, onTertiary = Color.Black,
-        tertiaryContainer = tertiaryContainer, onTertiaryContainer = tertiary,
-        primaryFixed = lerp(primary, Color.White, 0.25f), primaryFixedDim = primary,
-        onPrimaryFixed = Color.Black, onPrimaryFixedVariant = primaryContainer.readableOn(primary),
-        secondaryFixed = lerp(secondary, Color.White, 0.25f), secondaryFixedDim = secondary,
-        onSecondaryFixed = Color.Black, onSecondaryFixedVariant = secondaryContainer.readableOn(secondary),
-        tertiaryFixed = lerp(tertiary, Color.White, 0.25f), tertiaryFixedDim = tertiary,
-        onTertiaryFixed = Color.Black, onTertiaryFixedVariant = tertiaryContainer.readableOn(tertiary),
-        inversePrimary = primaryContainer,
     )
 }
 

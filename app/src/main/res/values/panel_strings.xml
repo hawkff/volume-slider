@@ -3,6 +3,7 @@
     <string name="panel_media_volume">Media volume</string>
     <string name="panel_level_display">%1$d / %2$d</string>
     <string name="panel_level_description">%1$d of %2$d</string>
+    <string name="panel_level_limited">%1$s. Limit: %2$s.</string>
     <string name="panel_volume_fixed">Media volume is fixed.</string>
     <string name="panel_mute">Mute media</string>
     <string name="panel_unmute">Unmute media</string>
@@ -10,6 +11,10 @@
     <string name="output_wired_headphones">Wired headphones</string>
     <string name="output_usb">USB audio</string>
     <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_with_percentage">%1$s · %2$s</string>
     <string name="output_other">Media output</string>
+    <string name="output_switch">Switch output</string>
+    <string name="output_unavailable">Can’t switch outputs. Try Quick Settings.</string>
+    <string name="panel_play_pause">Play or pause</string>
     <string name="panel_settings">Volume settings</string>
 </resources>

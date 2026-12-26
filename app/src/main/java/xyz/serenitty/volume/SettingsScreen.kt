@@ -1,10 +1,13 @@
 package xyz.serenitty.volume
 
+import android.media.MediaRouter2
 import android.os.Build
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,8 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,10 +119,10 @@ internal fun SettingsScreen(
     onCancelRestore: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    val message = status?.let { stringResource(it) }
     LaunchedEffect(status) {
-        if (status != null) {
-            snackbar.showSnackbar(context.getString(status))
+        if (status != null && message != null) {
+            snackbar.showSnackbar(message)
             // A message that ran its course must not come back after a rotation.
             onStatusShown(status)
         }
@@ -183,6 +188,7 @@ internal fun SettingsScreen(
                     SettingsTab.CONTROLS -> ControlsTab(config, volume, setup)
                     SettingsTab.FLOATING -> TabColumn {
                         FloatingCard(setup)
+                        StartCard(setup)
                         FloatingChoices(config, onConfigChange)
                     }
                     SettingsTab.LOOK -> TabColumn { LookCards(config, onConfigChange) }
@@ -230,9 +236,9 @@ private fun BackupMenu(busy: Boolean, onExport: () -> Unit, onImport: () -> Unit
 
 /** One tab's cards in a scrolling column no wider than a phone. */
 @Composable
-private fun TabColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun TabColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+        Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -251,6 +257,7 @@ private fun ControlsTab(config: VolumeConfig, volume: VolumeController, setup: S
         TabColumn {
             if (!pinned) HeroCard(config, volume)
             ControlCards(setup)
+            LimitCard(volume, setup)
         }
     }
 }
@@ -259,7 +266,7 @@ private fun ControlsTab(config: VolumeConfig, volume: VolumeController, setup: S
 @Composable
 private fun HeroCard(config: VolumeConfig, volume: VolumeController, modifier: Modifier = Modifier) {
     val level = volume.level
-    val percentage = if (config.showPercentage) level.percent(LocalConfiguration.current.locales[0]) else null
+    val percentage = config.percentage(level, LocalConfiguration.current)
     val readout = MaterialTheme.typography.displayMedium
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -272,7 +279,7 @@ private fun HeroCard(config: VolumeConfig, volume: VolumeController, modifier: M
                     LevelReadout(level, percentage, readout)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { OutputChip(level.output.name) }
                 }
-                VolumePill(level, percentage, horizontal = true, volume.actions, Modifier.fillMaxWidth().height(64.dp))
+                VolumePill(volume, percentage, horizontal = true, Modifier.fillMaxWidth().height(64.dp))
             }
         } else {
             Row(
@@ -281,7 +288,7 @@ private fun HeroCard(config: VolumeConfig, volume: VolumeController, modifier: M
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 VolumePill(
-                    level, percentage, horizontal = false, volume.actions,
+                    volume, percentage, horizontal = false,
                     Modifier.size(88.dp, if (windowSize().second < 720.dp) 160.dp else 200.dp),
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -322,18 +329,37 @@ internal fun LevelReadout(level: VolumeLevel, percentage: String?, style: TextSt
     }
 }
 
-/** Where media plays, such as "Phone speaker". */
+/** Where media plays, such as "Phone speaker". From Android 14 a tap opens Android's own output switcher. */
 @Composable
-internal fun OutputChip(name: String, modifier: Modifier = Modifier) {
+internal fun OutputChip(name: String, modifier: Modifier = Modifier, canSwitch: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier, shape = CircleShape, color = colors.surfaceContainerHighest, contentColor = colors.onSurfaceVariant) {
+    val context = LocalContext.current
+    val switches = canSwitch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val tap = if (switches) {
+        Modifier.minimumInteractiveComponentSize().clip(CircleShape).clickable(
+            onClickLabel = stringResource(R.string.output_switch), role = Role.Button,
+        ) {
+            if (!context.isUnlocked()) return@clickable
+            val opened = try {
+                MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+            } catch (_: SecurityException) {
+                false
+            }
+            if (!opened) Toast.makeText(context, R.string.output_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    } else Modifier
+    Surface(modifier.then(tap), shape = CircleShape, color = colors.surfaceContainerHighest, contentColor = colors.onSurfaceVariant) {
         Row(
             Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(painterResource(R.drawable.ic_volume), contentDescription = null, modifier = Modifier.size(16.dp))
-            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                name, Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (switches) Icon(painterResource(R.drawable.panel_expand), contentDescription = null, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -345,7 +371,7 @@ private fun FloatingChoices(config: VolumeConfig, onConfigChange: (VolumeConfig)
         caption = R.string.settings_floating_style_description,
         options = FloatingStyle.entries,
         value = config.floatingStyle,
-        optionLabel = ::floatingStyleLabel,
+        optionLabel = FloatingStyle::label,
         onSelect = { onConfigChange(config.copy(floatingStyle = it)) },
     )
     ChoiceCard(
@@ -353,16 +379,39 @@ private fun FloatingChoices(config: VolumeConfig, onConfigChange: (VolumeConfig)
         caption = R.string.settings_floating_edge_description,
         options = FloatingEdge.entries,
         value = config.floatingEdge,
-        optionLabel = ::edgeLabel,
+        optionLabel = FloatingEdge::label,
         onSelect = { onConfigChange(config.copy(floatingEdge = it)) },
     )
+    if (config.floatingStyle == FloatingStyle.HANDLE) {
+        SettingsCard {
+            CardTitle(R.string.settings_floating_handle)
+            ChipsLabel(R.string.settings_handle_size)
+            ChoiceChips(HandleSize.entries, config.handleSize, HandleSize::label) { onConfigChange(config.copy(handleSize = it)) }
+            ChipsLabel(R.string.settings_handle_opacity)
+            ChoiceChips(HandleOpacity.entries, config.handleOpacity, HandleOpacity::label) {
+                onConfigChange(config.copy(handleOpacity = it))
+            }
+        }
+    }
+}
+
+/** The limit for the output playing now; other outputs keep their own. */
+@Composable
+private fun LimitCard(volume: VolumeController, setup: SetupState) {
+    val limits by remember(volume) { derivedStateOf { volume.level.limits } }
+    for ((output, limit) in limits) {
+        SettingsCard {
+            CardTitle(R.string.settings_limit)
+            CardCaption(stringResource(R.string.settings_limit_description, output.name))
+            ChoiceChips(VolumeLimit.entries, limit, VolumeLimit::label) { setup.setVolumeLimit(output, it) }
+        }
+    }
 }
 
 @Composable
 private fun LookCards(config: VolumeConfig, onConfigChange: (VolumeConfig) -> Unit) {
     ChoiceCard(
         label = R.string.settings_orientation,
-        caption = null,
         options = listOf(false, true),
         value = config.horizontal,
         optionLabel = ::orientationLabel,
@@ -373,9 +422,9 @@ private fun LookCards(config: VolumeConfig, onConfigChange: (VolumeConfig) -> Un
         CardCaption(R.string.settings_bar_description)
         BarSample(config.barLength, config.barThickness)
         ChipsLabel(R.string.settings_bar_length)
-        ChoiceChips(BarLength.entries, config.barLength, ::barLengthLabel) { onConfigChange(config.copy(barLength = it)) }
+        ChoiceChips(BarLength.entries, config.barLength, BarLength::label) { onConfigChange(config.copy(barLength = it)) }
         ChipsLabel(R.string.settings_bar_thickness)
-        ChoiceChips(BarThickness.entries, config.barThickness, ::barThicknessLabel) {
+        ChoiceChips(BarThickness.entries, config.barThickness, BarThickness::label) {
             onConfigChange(config.copy(barThickness = it))
         }
     }
@@ -390,9 +439,7 @@ private fun LookCards(config: VolumeConfig, onConfigChange: (VolumeConfig) -> Un
     )
     SwitchCard(
         label = R.string.settings_show_percentage,
-        caption = null,
         checked = config.showPercentage,
-        enabled = true,
         onCheckedChange = { onConfigChange(config.copy(showPercentage = it)) },
     )
 }
@@ -430,7 +477,7 @@ private fun PaletteCard(config: VolumeConfig, onSelect: (Palette) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CardTitle(R.string.settings_palette, Modifier.weight(1f))
             Text(
-                stringResource(paletteLabel(config.palette)),
+                stringResource(config.palette.label),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -447,7 +494,7 @@ private fun PaletteCard(config: VolumeConfig, onSelect: (Palette) -> Unit) {
                     resolveVolumeColors(context, config.copy(palette = palette, dynamicAccents = false), dark)
                 }
                 val selected = palette == config.palette
-                val name = stringResource(paletteLabel(palette))
+                val name = stringResource(palette.label)
                 Box(
                     Modifier.size(48.dp)
                         .clip(CircleShape)
@@ -491,9 +538,12 @@ internal fun CardTitle(@StringRes label: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun CardCaption(@StringRes caption: Int) {
+internal fun CardCaption(@StringRes caption: Int) = CardCaption(stringResource(caption))
+
+@Composable
+private fun CardCaption(caption: String) {
     Text(
-        stringResource(caption),
+        caption,
         modifier = Modifier.padding(top = 2.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -515,10 +565,10 @@ private fun ChipsLabel(@StringRes label: Int) {
 @Composable
 internal fun <T> ChoiceCard(
     @StringRes label: Int,
-    @StringRes caption: Int?,
     options: List<T>,
     value: T,
     optionLabel: (T) -> Int,
+    @StringRes caption: Int? = null,
     onSelect: (T) -> Unit,
 ) {
     SettingsCard {
@@ -565,9 +615,9 @@ internal fun <T> ChoiceChips(options: List<T>, value: T, optionLabel: (T) -> Int
 @Composable
 internal fun SwitchCard(
     @StringRes label: Int,
-    @StringRes caption: Int?,
     checked: Boolean,
-    enabled: Boolean,
+    @StringRes caption: Int? = null,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -613,13 +663,15 @@ private fun BackupDialog(preview: VolumeConfig, onRestore: () -> Unit, onCancel:
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 fun onOff(value: Boolean) = if (value) R.string.settings_on else R.string.settings_off
                 PreviewLine(R.string.settings_preview_orientation, orientationLabel(preview.horizontal))
-                PreviewLine(R.string.settings_preview_bar_length, barLengthLabel(preview.barLength))
-                PreviewLine(R.string.settings_preview_bar_thickness, barThicknessLabel(preview.barThickness))
+                PreviewLine(R.string.settings_preview_bar_length, preview.barLength.label)
+                PreviewLine(R.string.settings_preview_bar_thickness, preview.barThickness.label)
                 PreviewLine(R.string.settings_preview_show_percentage, onOff(preview.showPercentage))
-                PreviewLine(R.string.settings_preview_palette, paletteLabel(preview.palette))
+                PreviewLine(R.string.settings_preview_palette, preview.palette.label)
                 PreviewLine(R.string.settings_preview_wallpaper, onOff(preview.dynamicAccents))
-                PreviewLine(R.string.settings_preview_floating_style, floatingStyleLabel(preview.floatingStyle))
-                PreviewLine(R.string.settings_preview_floating_edge, edgeLabel(preview.floatingEdge))
+                PreviewLine(R.string.settings_preview_floating_style, preview.floatingStyle.label)
+                PreviewLine(R.string.settings_preview_floating_edge, preview.floatingEdge.label)
+                PreviewLine(R.string.settings_preview_handle_size, preview.handleSize.label)
+                PreviewLine(R.string.settings_preview_handle_opacity, preview.handleOpacity.label)
             }
         },
         confirmButton = { TextButton(onClick = onRestore) { Text(stringResource(R.string.settings_backup_confirm)) } },
@@ -633,41 +685,5 @@ private fun PreviewLine(@StringRes line: Int, @StringRes value: Int) {
 }
 
 @StringRes
-private fun barLengthLabel(length: BarLength): Int = when (length) {
-    BarLength.SHORT -> R.string.settings_bar_length_short
-    BarLength.MEDIUM -> R.string.settings_bar_length_medium
-    BarLength.FULL -> R.string.settings_bar_length_full
-}
-
-@StringRes
-private fun barThicknessLabel(thickness: BarThickness): Int = when (thickness) {
-    BarThickness.ULTRA_THIN -> R.string.settings_bar_thickness_ultra_thin
-    BarThickness.SLIM -> R.string.settings_bar_thickness_slim
-    BarThickness.REGULAR -> R.string.settings_bar_thickness_regular
-}
-
-@StringRes
-private fun floatingStyleLabel(style: FloatingStyle): Int = when (style) {
-    FloatingStyle.HANDLE -> R.string.settings_floating_handle
-    FloatingStyle.BAR -> R.string.settings_floating_bar
-}
-
-@StringRes
-private fun edgeLabel(edge: FloatingEdge): Int = when (edge) {
-    FloatingEdge.LEFT -> R.string.settings_edge_left
-    FloatingEdge.RIGHT -> R.string.settings_edge_right
-    FloatingEdge.BOTTOM -> R.string.settings_edge_bottom
-}
-
-@StringRes
 private fun orientationLabel(horizontal: Boolean): Int =
     if (horizontal) R.string.settings_horizontal else R.string.settings_vertical
-
-@StringRes
-private fun paletteLabel(palette: Palette): Int = when (palette) {
-    Palette.MATERIAL_YOU -> R.string.settings_material_you
-    Palette.AMOLED -> R.string.settings_amoled
-    Palette.DRACULA -> R.string.settings_dracula
-    Palette.NORD -> R.string.settings_nord
-    Palette.AYU -> R.string.settings_ayu
-}

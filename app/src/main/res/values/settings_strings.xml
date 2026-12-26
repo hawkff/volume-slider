@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_more">More options</string>
-    <string name="settings_preview_caption">%1$s · %2$s</string>
 
     <string name="settings_controls">Controls</string>
     <string name="settings_floating">Floating</string>
@@ -29,6 +28,9 @@
     <string name="control_floating_failed">Couldn’t start</string>
     <string name="control_floating_failed_hint">Couldn’t start last time. Try again.</string>
 
+    <string name="control_start_after_restart">Start after a restart</string>
+    <string name="control_start_after_restart_hint">Show the floating slider after you unlock your phone.</string>
+
     <string name="settings_floating_style">Style</string>
     <string name="settings_floating_style_description">The handle opens a pill when you touch it. The bar stays on screen.</string>
     <string name="settings_floating_handle">Edge handle</string>
@@ -38,6 +40,21 @@
     <string name="settings_edge_left">Left</string>
     <string name="settings_edge_right">Right</string>
     <string name="settings_edge_bottom">Bottom</string>
+
+    <string name="settings_handle_size">Size</string>
+    <string name="settings_handle_small">Small</string>
+    <string name="settings_handle_medium">Medium</string>
+    <string name="settings_handle_large">Large</string>
+    <string name="settings_handle_opacity">Opacity</string>
+    <string name="settings_handle_faint">Faint</string>
+    <string name="settings_handle_normal">Normal</string>
+    <string name="settings_handle_strong">Strong</string>
+    <string name="settings_limit">Volume limit</string>
+    <string name="settings_limit_description">For %1$s. Side keys and other apps can still go higher.</string>
+    <string name="settings_limit_off">Off</string>
+    <string name="settings_limit_high" formatted="false">80%</string>
+    <string name="settings_limit_medium" formatted="false">60%</string>
+    <string name="settings_limit_low" formatted="false">40%</string>
 
     <string name="settings_orientation">Panel orientation</string>
     <string name="settings_vertical">Vertical</string>
@@ -81,6 +98,8 @@
     <string name="settings_preview_wallpaper">Wallpaper accents: %1$s</string>
     <string name="settings_preview_floating_style">Floating style: %1$s</string>
     <string name="settings_preview_floating_edge">Floating edge: %1$s</string>
+    <string name="settings_preview_handle_size">Handle size: %1$s</string>
+    <string name="settings_preview_handle_opacity">Handle opacity: %1$s</string>
     <string name="settings_on">On</string>
     <string name="settings_off">Off</string>
     <string name="settings_backup_confirm">Replace</string>

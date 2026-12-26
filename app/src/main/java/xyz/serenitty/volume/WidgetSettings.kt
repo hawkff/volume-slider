@@ -1,10 +1,20 @@
 package xyz.serenitty.volume
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 
-enum class WidgetOpens { FULL_PANEL, COMPACT_STRIP }
-enum class WidgetOrientation { WIDGET_DEFAULT, VERTICAL, HORIZONTAL, APP_SETTING }
+enum class WidgetOpens(@StringRes val label: Int) {
+    FULL_PANEL(R.string.widget_settings_full_panel),
+    COMPACT_STRIP(R.string.widget_settings_compact_strip),
+}
+
+enum class WidgetOrientation(@StringRes val label: Int) {
+    WIDGET_DEFAULT(R.string.widget_settings_widget_default),
+    VERTICAL(R.string.settings_vertical),
+    HORIZONTAL(R.string.settings_horizontal),
+    APP_SETTING(R.string.widget_settings_app_setting),
+}
 
 /** One placed widget's own choices; device state keyed by its id, never backed up. */
 data class WidgetSettings(
@@ -18,19 +28,10 @@ data class WidgetSettings(
         WidgetOrientation.WIDGET_DEFAULT -> if (pill) WidgetOrientation.VERTICAL else WidgetOrientation.HORIZONTAL
         else -> orientation
     }
-
-    companion object {
-        /** Missing or unknown stored values fall back to the defaults. */
-        fun decode(opens: String?, orientation: String?, stepZones: Boolean): WidgetSettings = WidgetSettings(
-            opens = WidgetOpens.entries.firstOrNull { it.name == opens } ?: WidgetOpens.FULL_PANEL,
-            orientation = WidgetOrientation.entries.firstOrNull { it.name == orientation } ?: WidgetOrientation.WIDGET_DEFAULT,
-            stepZones = stepZones,
-        )
-    }
 }
 
 /** Whether a widget's panel is horizontal for a resolved [orientation]; anything else follows the app setting. */
-internal fun panelHorizontal(orientation: WidgetOrientation?, appHorizontal: Boolean): Boolean = when (orientation) {
+internal fun panelHorizontal(orientation: WidgetOrientation, appHorizontal: Boolean): Boolean = when (orientation) {
     WidgetOrientation.VERTICAL -> false
     WidgetOrientation.HORIZONTAL -> true
     else -> appHorizontal
@@ -42,10 +43,11 @@ object WidgetSettingsStore {
 
     fun read(context: Context, appWidgetId: Int): WidgetSettings {
         val prefs = preferences(context)
-        return WidgetSettings.decode(
-            prefs.getString(opensKey(appWidgetId), null),
-            prefs.getString(orientationKey(appWidgetId), null),
-            prefs.getBoolean(stepZonesKey(appWidgetId), true),
+        val defaults = WidgetSettings()
+        return WidgetSettings(
+            opens = enumOr(prefs.getString(opensKey(appWidgetId), null), defaults.opens),
+            orientation = enumOr(prefs.getString(orientationKey(appWidgetId), null), defaults.orientation),
+            stepZones = prefs.getBoolean(stepZonesKey(appWidgetId), defaults.stepZones),
         )
     }
 

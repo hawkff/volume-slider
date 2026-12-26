@@ -10,7 +10,7 @@ import java.nio.ByteBuffer
 
 object ConfigBackup {
     const val MAX_BYTES = 8 * 1024
-    private const val VERSION = 4
+    private const val VERSION = 5
     private const val VERSION_KEY = "schemaVersion"
     private const val HORIZONTAL_KEY = "horizontal"
     private const val PALETTE_KEY = "palette"
@@ -20,6 +20,18 @@ object ConfigBackup {
     private const val SHOW_PERCENTAGE_KEY = "showPercentage"
     private const val FLOATING_STYLE_KEY = "floatingStyle"
     private const val FLOATING_EDGE_KEY = "floatingEdge"
+    private const val HANDLE_SIZE_KEY = "handleSize"
+    private const val HANDLE_OPACITY_KEY = "handleOpacity"
+
+    /** Exactly the fields each version lists; older versions leave later settings at their defaults. */
+    private val fields: Map<String?, Set<String>>
+    init {
+        val v1 = setOf(VERSION_KEY, HORIZONTAL_KEY, PALETTE_KEY, DYNAMIC_ACCENTS_KEY)
+        val v2 = v1 + BAR_LENGTH_KEY + BAR_THICKNESS_KEY
+        val v3 = v2 + SHOW_PERCENTAGE_KEY
+        val v4 = v3 + FLOATING_STYLE_KEY + FLOATING_EDGE_KEY
+        fields = mapOf("1" to v1, "2" to v2, "3" to v3, "4" to v4, "5" to v4 + HANDLE_SIZE_KEY + HANDLE_OPACITY_KEY)
+    }
 
     // Even in strict mode Android's JsonReader accepts uppercase booleans and invalid escapes.
     private val tokens = Regex(
@@ -41,6 +53,8 @@ object ConfigBackup {
             json.name(SHOW_PERCENTAGE_KEY).value(config.showPercentage)
             json.name(FLOATING_STYLE_KEY).value(config.floatingStyle.name)
             json.name(FLOATING_EDGE_KEY).value(config.floatingEdge.name)
+            json.name(HANDLE_SIZE_KEY).value(config.handleSize.name)
+            json.name(HANDLE_OPACITY_KEY).value(config.handleOpacity.name)
             json.endObject()
         }
         return text.toString().toByteArray(Charsets.UTF_8)
@@ -63,17 +77,10 @@ object ConfigBackup {
         require(tokens.matches(text))
         JsonReader(text.reader()).use { json ->
             json.isLenient = false
-            json.beginObject()
-            val seen = mutableSetOf<String>()
+            var config = VolumeConfig()
             var version: String? = null
-            var horizontal: Boolean? = null
-            var palette: Palette? = null
-            var dynamicAccents: Boolean? = null
-            var barLength: BarLength? = null
-            var barThickness: BarThickness? = null
-            var showPercentage: Boolean? = null
-            var floatingStyle: FloatingStyle? = null
-            var floatingEdge: FloatingEdge? = null
+            val seen = mutableSetOf<String>()
+            json.beginObject()
             while (json.hasNext()) {
                 val name = json.nextName()
                 require(seen.add(name))
@@ -82,66 +89,31 @@ object ConfigBackup {
                         require(json.peek() == JsonToken.NUMBER)
                         version = json.nextString()
                     }
-                    HORIZONTAL_KEY -> horizontal = json.nextBoolean()
-                    PALETTE_KEY -> {
-                        require(json.peek() == JsonToken.STRING)
-                        palette = Palette.valueOf(json.nextString())
-                    }
-                    DYNAMIC_ACCENTS_KEY -> dynamicAccents = json.nextBoolean()
-                    BAR_LENGTH_KEY -> {
-                        require(json.peek() == JsonToken.STRING)
-                        barLength = BarLength.valueOf(json.nextString())
-                    }
-                    BAR_THICKNESS_KEY -> {
-                        require(json.peek() == JsonToken.STRING)
-                        barThickness = BarThickness.valueOf(json.nextString())
-                    }
-                    SHOW_PERCENTAGE_KEY -> showPercentage = json.nextBoolean()
-                    FLOATING_STYLE_KEY -> {
-                        require(json.peek() == JsonToken.STRING)
-                        floatingStyle = FloatingStyle.valueOf(json.nextString())
-                    }
-                    FLOATING_EDGE_KEY -> {
-                        require(json.peek() == JsonToken.STRING)
-                        floatingEdge = FloatingEdge.valueOf(json.nextString())
-                    }
+                    HORIZONTAL_KEY -> config = config.copy(horizontal = json.nextBoolean())
+                    PALETTE_KEY -> config = config.copy(palette = json.nextEnum())
+                    DYNAMIC_ACCENTS_KEY -> config = config.copy(dynamicAccents = json.nextBoolean())
+                    BAR_LENGTH_KEY -> config = config.copy(barLength = json.nextEnum())
+                    BAR_THICKNESS_KEY -> config = config.copy(barThickness = json.nextEnum())
+                    SHOW_PERCENTAGE_KEY -> config = config.copy(showPercentage = json.nextBoolean())
+                    FLOATING_STYLE_KEY -> config = config.copy(floatingStyle = json.nextEnum())
+                    FLOATING_EDGE_KEY -> config = config.copy(floatingEdge = json.nextEnum())
+                    HANDLE_SIZE_KEY -> config = config.copy(handleSize = json.nextEnum())
+                    HANDLE_OPACITY_KEY -> config = config.copy(handleOpacity = json.nextEnum())
                     else -> throw InvalidBackup()
                 }
             }
             json.endObject()
-            require(json.peek() == JsonToken.END_DOCUMENT)
-            val base = VolumeConfig(requireNotNull(horizontal), requireNotNull(palette), requireNotNull(dynamicAccents))
-            // Each version lists exactly its own fields; older versions leave later settings at their defaults.
-            fun sized() = base.copy(barLength = requireNotNull(barLength), barThickness = requireNotNull(barThickness))
-            when (version) {
-                "1" -> {
-                    require(barLength == null && barThickness == null && showPercentage == null)
-                    require(floatingStyle == null && floatingEdge == null)
-                    base
-                }
-                "2" -> {
-                    require(showPercentage == null && floatingStyle == null && floatingEdge == null)
-                    sized()
-                }
-                "3" -> {
-                    require(floatingStyle == null && floatingEdge == null)
-                    sized().copy(showPercentage = requireNotNull(showPercentage))
-                }
-                "4" -> sized().copy(
-                    showPercentage = requireNotNull(showPercentage),
-                    floatingStyle = requireNotNull(floatingStyle),
-                    floatingEdge = requireNotNull(floatingEdge),
-                )
-                else -> throw InvalidBackup()
-            }
+            require(json.peek() == JsonToken.END_DOCUMENT && seen == fields[version])
+            config
         }
-    } catch (error: InvalidBackup) {
-        throw error
     } catch (error: IOException) {
         throw InvalidBackup(error)
-    } catch (error: IllegalArgumentException) {
+    } catch (error: RuntimeException) {
         throw InvalidBackup(error)
-    } catch (error: IllegalStateException) {
-        throw InvalidBackup(error)
+    }
+
+    private inline fun <reified E : Enum<E>> JsonReader.nextEnum(): E {
+        require(peek() == JsonToken.STRING)
+        return enumValueOf(nextString())
     }
 }

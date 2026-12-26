@@ -1,12 +1,10 @@
 package xyz.serenitty.volume
 
-import android.app.KeyguardManager
 import android.content.ContentResolver
 import android.content.Intent
 import android.content.SharedPreferences
 import android.media.AudioManager
 import android.os.Bundle
-import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,10 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 
 class SettingsActivity : ComponentActivity() {
-    private val keyguard by lazy { requireNotNull(getSystemService(KeyguardManager::class.java)) }
-    private val power by lazy { requireNotNull(getSystemService(PowerManager::class.java)) }
     private val backup: BackupModel by viewModels()
     private var config by mutableStateOf(VolumeConfig())
     @VisibleForTesting
@@ -30,9 +27,8 @@ class SettingsActivity : ComponentActivity() {
         set(value) {
             backup.preview = value
         }
-    private var resumed = false
     private lateinit var volume: VolumeController
-    private val setup by lazy { SetupState(this, ::mayInteract) }
+    private val setup: SetupState by lazy { SetupState(this, ::mayInteract, notificationPermission) }
     private val setupChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (ConfigStore.isSetupKey(key)) setup.refresh()
     }
@@ -44,6 +40,25 @@ class SettingsActivity : ComponentActivity() {
         receiveDocument(BackupAction.IMPORT, it)
     }
 
+    private var startWhenFocused = false
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // The permission result can arrive before Settings regains focus.
+            startWhenFocused = !isFinishing && isUnlocked()
+            window.decorView.post { startIfFocused() }
+        }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) startIfFocused()
+    }
+
+    private fun startIfFocused() {
+        if (!startWhenFocused || !hasWindowFocus() || !mayInteract()) return
+        startWhenFocused = false
+        setup.launchFloating()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -51,7 +66,7 @@ class SettingsActivity : ComponentActivity() {
         backup.restore(savedInstanceState)
         volume = VolumeController(
             MediaVolume(this),
-            onLevelChanged = { _, after -> window.decorView.feelVolumeChange(after) },
+            onLevelChanged = { window.decorView.feelVolumeChange(it) },
             mayWrite = ::mayInteract,
         )
         lifecycle.addObserver(volume.observer(this))
@@ -86,7 +101,6 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        resumed = true
         setup.refresh()
         // A force stop cancels the widgets' level job and their tap targets; opening Volume restores both.
         if (setup.widgetPlaced) {
@@ -97,7 +111,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        resumed = false
+        startWhenFocused = false
         backup.pause()
         super.onPause()
     }
@@ -112,13 +126,12 @@ class SettingsActivity : ComponentActivity() {
         backup.save(outState)
     }
 
-    private fun isUnlocked(): Boolean = power.isInteractive && !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
-
     /**
      * Every write and dashboard action checks this when it runs. No window focus check: the overflow menu
      * and the backup dialog hold focus while their buttons run.
      */
-    private fun mayInteract(): Boolean = resumed && !isFinishing && isUnlocked()
+    private fun mayInteract(): Boolean =
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing && isUnlocked()
 
     private fun saveConfig(updated: VolumeConfig): Boolean {
         if (!mayInteract()) return false
@@ -169,8 +182,8 @@ class SettingsActivity : ComponentActivity() {
         val uri = result.data?.data
         if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT) {
             backup.status = action.error
-            return
+        } else {
+            backup.receive(BackupDocument(action, uri))
         }
-        backup.receive(BackupDocument(action, uri))
     }
 }

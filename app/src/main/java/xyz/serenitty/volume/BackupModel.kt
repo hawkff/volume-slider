@@ -1,12 +1,10 @@
 package xyz.serenitty.volume
 
 import android.app.Application
-import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.os.PowerManager
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,14 +94,8 @@ internal class BackupModel(application: Application) : AndroidViewModel(applicat
         start()
     }
 
-    private fun isUnlocked(): Boolean {
-        val keyguard = app.getSystemService(KeyguardManager::class.java) ?: return false
-        val power = app.getSystemService(PowerManager::class.java) ?: return false
-        return power.isInteractive && !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
-    }
-
     private fun start() {
-        if (!active || running || !isUnlocked()) return
+        if (!active || running || !app.isUnlocked()) return
         val document = pending ?: return
         val (action, uri) = document
         val snapshot = ConfigStore.read(app)
@@ -113,7 +105,7 @@ internal class BackupModel(application: Application) : AndroidViewModel(applicat
         job = viewModelScope.launch {
             try {
                 val imported = withContext(Dispatchers.IO) {
-                    if (!isUnlocked()) throw CancellationException()
+                    if (!app.isUnlocked()) throw CancellationException()
                     when (action) {
                         BackupAction.EXPORT -> {
                             ensureActive()
@@ -122,7 +114,7 @@ internal class BackupModel(application: Application) : AndroidViewModel(applicat
                             writeExport(channel, ConfigBackup.encode(snapshot)) {
                                 synchronized(commitLock) {
                                     ensureActive()
-                                    if (!active || !isUnlocked()) throw CancellationException()
+                                    if (!active || !app.isUnlocked()) throw CancellationException()
                                     committed = document
                                 }
                             }
@@ -135,7 +127,7 @@ internal class BackupModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
                 }
-                val unlocked = isUnlocked()
+                val unlocked = app.isUnlocked()
                 when {
                     // A finished export is done whatever the lock state; keep its result to show.
                     imported == null -> {

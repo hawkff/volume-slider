@@ -1,5 +1,8 @@
 package xyz.serenitty.volume
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -7,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +25,7 @@ import kotlin.math.roundToInt
 class FloatingVolumeViewTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val speaker = VolumeLevel(0, 15, 5, true, MediaOutput(listOf(2), name = "Phone speaker"))
+    private val speaker = VolumeLevel(0, 15, 5, true, MediaOutput(listOf(2), devices = listOf(OutputDevice("Phone speaker"))))
 
     private class FakeVolume(var level: VolumeLevel) : VolumeAccess {
         val writes = mutableListOf<Int>()
@@ -78,6 +82,25 @@ class FloatingVolumeViewTest {
     private val slop get() = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     @Test
+    fun handleSizeKeepsTheTouchWidthAndOpacityOnlyChangesThePaint() {
+        instrumentation.runOnMainSync {
+            val view = FloatingVolumeView(context, VolumeController(FakeVolume(speaker)), RecordingHost())
+            for (size in HandleSize.entries) {
+                for (opacity in HandleOpacity.entries) {
+                    view.place(VolumeConfig(handleSize = size, handleOpacity = opacity), available = 2000)
+                    assertEquals(context.dp(size.lengthDp), view.height)
+                    assertEquals(context.dp(24), view.width)
+                    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    view.draw(Canvas(bitmap))
+                    val alpha = Color.alpha(bitmap.getPixel(view.width - context.dp(6), view.height / 2))
+                    bitmap.recycle()
+                    assertEquals(opacity.alpha, alpha / 255f, 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun aSwipeOnTheHandleExpandsAndMovesVolumeFromWhereItWasAtTouchDown() {
         instrumentation.runOnMainSync {
             val media = FakeVolume(speaker)
@@ -131,6 +154,53 @@ class FloatingVolumeViewTest {
             view.touch(MotionEvent.ACTION_UP, view.width / 2f, view.height / 2f)
             assertEquals(emptyList<Int>(), media.writes)
             assertEquals(0, host.expands)
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 30)
+    fun theBarAnnouncesBothTheSystemLevelAndTheLimit() {
+        instrumentation.runOnMainSync {
+            // An 80% limit on an eight-step stream stops at 6/8 (75%).
+            val capped = speaker.copy(max = 8, current = 5, limits = mapOf(speaker.output.devices.single() to VolumeLimit.HIGH))
+            val view = FloatingVolumeView(context, VolumeController(FakeVolume(capped)), RecordingHost())
+            val bar = VolumeConfig(floatingStyle = FloatingStyle.BAR)
+            view.place(bar, available = 2000)
+            val steps = context.getString(R.string.panel_level_description, 5, 8)
+            assertEquals(context.getString(R.string.panel_level_limited, steps, "6"), view.stateDescription)
+            view.showAppearance(bar.copy(showPercentage = true))
+            val locale = context.resources.configuration.locales[0]
+            val maxPercent = java.text.NumberFormat.getPercentInstance(locale).format(0.75)
+            assertEquals(context.getString(R.string.panel_level_limited, capped.percent(locale), maxPercent), view.stateDescription)
+        }
+    }
+
+    @Test
+    fun theBarStopsOfferingForwardStepsAtTheLimit() {
+        instrumentation.runOnMainSync {
+            val media = FakeVolume(speaker.copy(limits = mapOf(speaker.output.devices.single() to VolumeLimit.LOW)))
+            val view = FloatingVolumeView(context, VolumeController(media), RecordingHost())
+            view.place(VolumeConfig(floatingStyle = FloatingStyle.BAR), available = 2000)
+            assertTrue(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            val node = view.createAccessibilityNodeInfo()
+            assertEquals(6f, node.rangeInfo.max, 0f)
+            assertFalse(node.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
+            assertFalse(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            assertEquals(listOf(6), media.writes)
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 30)
+    fun rejectedAccessibilityStepAnnouncesTheCurrentLevel() {
+        instrumentation.runOnMainSync {
+            val media = FakeVolume(speaker)
+            val view = FloatingVolumeView(context, VolumeController(media), RecordingHost())
+            view.place(VolumeConfig(floatingStyle = FloatingStyle.BAR), available = 2000)
+            media.level = speaker.copy(current = 8)
+            assertFalse(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+            assertTrue(media.writes.isEmpty())
+            assertEquals(context.getString(R.string.panel_level_description, 8, 15), view.stateDescription)
         }
     }
 

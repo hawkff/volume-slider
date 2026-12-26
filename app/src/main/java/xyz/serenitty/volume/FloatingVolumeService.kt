@@ -1,7 +1,6 @@
 package xyz.serenitty.volume
 
 import android.annotation.SuppressLint
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
@@ -20,25 +18,21 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityManager
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
 
 class FloatingVolumeService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val volume by lazy {
         VolumeController(
             MediaVolume(this),
-            onLevelChanged = { _, after -> slider?.feelVolumeChange(after) },
+            onLevelChanged = { slider?.feelVolumeChange(it) },
             mayWrite = { slider != null && checkOverlayAllowed() },
             onInteraction = ::restartCollapse,
         )
@@ -130,13 +124,10 @@ class FloatingVolumeService : Service() {
         when (intent?.action) {
             ACTION_START -> if (!started) updateSlider {
                 // Complete Android's foreground-start handshake even if access changed after the tap.
-                val notice = notification()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(NOTIFICATION_ID, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                } else {
-                    startForeground(NOTIFICATION_ID, notice)
-                }
-                if (state != State.STARTING || !isScreenAvailable(this) || !Settings.canDrawOverlays(this)) {
+                startForeground(NOTIFICATION_ID, notification())
+                if (state != State.STARTING || !Settings.canDrawOverlays(this) ||
+                    (!isUnlocked() && !intent.getBooleanExtra(EXTRA_BOOT, false))
+                ) {
                     stopSlider()
                 } else {
                     val events = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
@@ -158,7 +149,7 @@ class FloatingVolumeService : Service() {
     private fun attachSlider() {
         if (!started || slider != null) return
         if (!Settings.canDrawOverlays(this)) return stopSlider()
-        if (!isScreenAvailable(this)) return
+        if (!isUnlocked()) return
         updateSlider {
             val view = FloatingVolumeView(windowContext, volume, host)
             config = ConfigStore.read(this)
@@ -209,12 +200,7 @@ class FloatingVolumeService : Service() {
     private fun restartCollapse() {
         handler.removeCallbacks(collapse)
         if (!expanded || touching) return
-        val delay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            getSystemService(AccessibilityManager::class.java)
-                ?.getRecommendedTimeoutMillis(COLLAPSE_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS)
-                ?: COLLAPSE_MS
-        } else COLLAPSE_MS
-        handler.postDelayed(collapse, delay.toLong())
+        handler.postDelayed(collapse, controlsTimeout(COLLAPSE_MS))
     }
 
     private fun relayout() {
@@ -268,7 +254,7 @@ class FloatingVolumeService : Service() {
     /** False after stopping the service without access, or hiding the window while the phone is locked. */
     private fun checkOverlayAllowed(): Boolean {
         if (!Settings.canDrawOverlays(this)) stopSlider()
-        else if (!isScreenAvailable(this)) detachSlider()
+        else if (!isUnlocked()) detachSlider()
         else return true
         return false
     }
@@ -346,6 +332,7 @@ class FloatingVolumeService : Service() {
 
     companion object {
         private const val TAG = "FloatingVolumeService"
+        private const val EXTRA_BOOT = "boot"
         private const val ACTION_START = "xyz.serenitty.volume.floating.START"
         private const val ACTION_STOP = "xyz.serenitty.volume.floating.STOP"
         private const val CHANNEL_ID = "floating_volume"
@@ -363,27 +350,14 @@ class FloatingVolumeService : Service() {
         /** Called on each [state] change; the Floating tile sets it while Quick Settings shows it. */
         internal var onStateChange: (() -> Unit)? = null
 
-        internal fun isScreenAvailable(context: Context): Boolean {
-            val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return false
-            val power = context.getSystemService(PowerManager::class.java) ?: return false
-            return power.isInteractive && !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
-        }
-
-        internal fun start(activity: ComponentActivity) {
-            if (activity.isFinishing || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                !activity.hasWindowFocus()
-            ) return
-            launch(activity)
-        }
-
-        /** Starts the service from a foreground context; false if the slider can't show or Android refused. */
-        internal fun launch(context: Context): Boolean {
+        /** Only a boot start can wait behind keyguard for the first unlock. */
+        internal fun launch(context: Context, afterBoot: Boolean = false): Boolean {
             if (state == State.STARTING || state == State.RUNNING) return true
-            if (!isScreenAvailable(context) || !Settings.canDrawOverlays(context)) return false
+            if ((!afterBoot && !context.isUnlocked()) || !Settings.canDrawOverlays(context)) return false
             state = State.STARTING
             try {
                 val result = context.startForegroundService(
-                    Intent(context, FloatingVolumeService::class.java).setAction(ACTION_START),
+                    Intent(context, FloatingVolumeService::class.java).setAction(ACTION_START).putExtra(EXTRA_BOOT, afterBoot),
                 )
                 if (result != null) return true
             } catch (error: RuntimeException) {

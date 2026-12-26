@@ -1,8 +1,12 @@
 package xyz.serenitty.volume
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +25,7 @@ class ConfigStoreTest {
         try {
             prefs.edit().remove("palette").remove("dynamic_accents").remove("bar_length").remove("bar_thickness")
                 .remove("show_percentage").remove("floating_style").remove("floating_edge")
+                .remove("handle_size").remove("handle_opacity")
                 .putBoolean("horizontal_slider", true).apply()
             assertEquals(
                 VolumeConfig(
@@ -41,6 +46,8 @@ class ConfigStoreTest {
                 showPercentage = true,
                 floatingStyle = FloatingStyle.BAR,
                 floatingEdge = FloatingEdge.LEFT,
+                handleSize = HandleSize.LARGE,
+                handleOpacity = HandleOpacity.STRONG,
             )
             ConfigStore.write(context, imported)
             assertEquals(imported, ConfigStore.read(context))
@@ -68,17 +75,52 @@ class ConfigStoreTest {
     }
 
     @Test
+    @SdkSuppress(maxSdkVersion = 32)
+    fun theLegacyRouteKeepsItsLimitKeyWhenTheLanguageChanges() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun key(locale: Locale): String {
+            val localized = context.createConfigurationContext(Configuration().apply { setLocale(locale) })
+            val wrapper = object : ContextWrapper(localized) {
+                override fun getApplicationContext() = localized
+            }
+            return MediaVolume(wrapper).read().output.devices.single().limitKey
+        }
+        assertEquals(key(Locale.US), key(Locale.FRENCH))
+    }
+
+    @Test
+    fun limitsBelongToAnOutputAndStayOutOfBackups() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val first = OutputDevice("Headphones", 8, "device-a")
+        val second = first.copy(address = "device-b")
+        val original = ConfigBackup.encode(ConfigStore.read(context)).decodeToString()
+        try {
+            ConfigStore.setVolumeLimit(context, first, VolumeLimit.MEDIUM)
+            assertEquals(VolumeLimit.MEDIUM, ConfigStore.volumeLimit(context, first.copy(name = "Renamed")))
+            assertEquals(first.copy(address = "").limitKey, first.copy(address = "02:00:00:00:00:00").limitKey)
+            assertEquals(VolumeLimit.OFF, ConfigStore.volumeLimit(context, second))
+            assertEquals(original, ConfigBackup.encode(ConfigStore.read(context)).decodeToString())
+        } finally {
+            ConfigStore.setVolumeLimit(context, first, VolumeLimit.OFF)
+        }
+        assertFalse(ConfigStore.preferences(context).contains(first.limitKey))
+    }
+
+    @Test
     fun setupProgressPersistsOutsideTheConfigAndBackup() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("volume_panel", Context.MODE_PRIVATE)
-        val keys = listOf("tile_added")
+        val keys = listOf("tile_added", "start_after_restart")
         val saved = keys.associateWith { if (prefs.contains(it)) prefs.getBoolean(it, false) else null }
         try {
-            prefs.edit().remove("tile_added").commit()
+            prefs.edit().remove("tile_added").remove("start_after_restart").commit()
+            assertFalse(ConfigStore.startAfterRestart(context))
             assertFalse(ConfigStore.tileAdded(context))
             val config = ConfigStore.read(context)
             val backup = ConfigBackup.encode(config).decodeToString()
+            ConfigStore.setStartAfterRestart(context, true)
             ConfigStore.setTileAdded(context, true)
+            assertTrue(ConfigStore.startAfterRestart(context))
             assertTrue(ConfigStore.tileAdded(context))
             assertEquals(config, ConfigStore.read(context))
             assertEquals(backup, ConfigBackup.encode(ConfigStore.read(context)).decodeToString())

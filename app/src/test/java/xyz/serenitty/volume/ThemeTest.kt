@@ -14,10 +14,6 @@ class ThemeTest {
     private val wallpaper = darkColorScheme(
         primary = Color(0xFF9BE9CD),
         onPrimary = Color(0xFF14382D),
-        secondary = Color(0xFFBCC9FF),
-        secondaryContainer = Color(0xFF24213A),
-        onSecondaryContainer = Color.White,
-        tertiary = Color(0xFFFFD07C),
     )
 
     @Test
@@ -57,8 +53,6 @@ class ThemeTest {
             assertEquals(static.surfaceColors(), dynamic.surfaceColors())
             assertEquals(wallpaper.primary, dynamic.primary)
             assertEquals(wallpaper.onPrimary, dynamic.onPrimary)
-            assertEquals(wallpaper.secondary, dynamic.secondary)
-            assertEquals(wallpaper.tertiary, dynamic.tertiary)
             assertContrast(dynamic.onSurfaceVariant, dynamic.surfaceVariant, 4.5f)
             assertControlContrast(static)
             assertControlContrast(dynamic)
@@ -73,9 +67,7 @@ class ThemeTest {
 
     private fun assertControlContrast(colors: ColorScheme) {
         assertContrast(colors.primary, colors.surfaceContainerHighest, 3f)
-        assertContrast(colors.secondaryContainer, colors.surfaceContainerHighest, 3f)
         assertContrast(colors.onPrimary, colors.primary, 4.5f)
-        assertContrast(colors.onSecondaryContainer, colors.secondaryContainer, 4.5f)
     }
 
     private fun assertContrast(first: Color, second: Color, minimum: Float) {

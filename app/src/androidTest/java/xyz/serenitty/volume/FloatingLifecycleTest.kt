@@ -29,7 +29,7 @@ class FloatingLifecycleTest {
         assumeFalse(Settings.canDrawOverlays(context))
         ActivityScenario.launch(SettingsActivity::class.java).use { activity ->
             awaitFocus(activity)
-            activity.onActivity { FloatingVolumeService.start(it) }
+            activity.onActivity { FloatingVolumeService.launch(it) }
             assertEquals(FloatingVolumeService.State.STOPPED, FloatingVolumeService.state)
         }
     }
@@ -42,12 +42,12 @@ class FloatingLifecycleTest {
         assumeTrue(Settings.canDrawOverlays(context))
         val media = MediaVolume(context)
         val before = media.read()
-        assumeTrue(before.adjustable && before.max - before.min >= 3)
+        assumeTrue(before.adjustable && before.limit == VolumeLimit.OFF && before.max - before.min >= 3)
         ActivityScenario.launch(SettingsActivity::class.java).use { activity ->
             awaitFocus(activity)
             try {
                 assertEquals(FloatingVolumeService.State.STOPPED, FloatingVolumeService.state)
-                activity.onActivity { FloatingVolumeService.start(it) }
+                activity.onActivity { FloatingVolumeService.launch(it) }
                 await { FloatingVolumeService.state == FloatingVolumeService.State.RUNNING }
                 assertEquals(before, media.read())
                 instrumentation.runOnMainSync {

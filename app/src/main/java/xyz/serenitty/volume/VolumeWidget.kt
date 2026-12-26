@@ -12,7 +12,8 @@ import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 
-class VolumeWidget : AppWidgetProvider() {
+/** The strip; [VolumePillWidget] shares its lifecycle, level job and panel. */
+open class VolumeWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         WidgetLevelJob.ensureScheduled(context)
         refresh(context)
@@ -20,17 +21,26 @@ class VolumeWidget : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) = WidgetSettingsStore.delete(context, appWidgetIds)
 
-    override fun onDisabled(context: Context) = widgetRemoved(context)
+    /** The last widget of one kind is gone; the shared job stops only when the other kind is gone too. */
+    override fun onDisabled(context: Context) {
+        if ((ids(context, VolumeWidget::class.java) + ids(context, VolumePillWidget::class.java)).isNotEmpty()) return
+        WidgetLevelJob.cancel(context)
+        lastPublished = null
+    }
 
     companion object {
         private var lastPublished: VolumeLevel? = null
         private const val ACTION_OPEN = "xyz.serenitty.volume.widget.OPEN"
 
+        /** The placed widgets of one kind. */
+        internal fun ids(context: Context, provider: Class<out VolumeWidget>): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, provider))
+
         /** Returns whether any widget still needs the shared level job. */
         fun refresh(context: Context, level: VolumeLevel? = null, onlyIfChanged: Boolean = false): Boolean {
             val manager = AppWidgetManager.getInstance(context)
-            val strips = manager.getAppWidgetIds(ComponentName(context, VolumeWidget::class.java))
-            val pills = manager.getAppWidgetIds(ComponentName(context, VolumePillWidget::class.java))
+            val strips = ids(context, VolumeWidget::class.java)
+            val pills = ids(context, VolumePillWidget::class.java)
             if (strips.isEmpty() && pills.isEmpty()) return false
             val current = level ?: MediaVolume(context).read()
             if (onlyIfChanged && current == lastPublished) return true
@@ -39,19 +49,6 @@ class VolumeWidget : AppWidgetProvider() {
             if (pills.isNotEmpty()) VolumePillWidget.update(context, manager, pills, config, current)
             lastPublished = current
             return true
-        }
-
-        internal fun anyPlaced(context: Context): Boolean {
-            val manager = AppWidgetManager.getInstance(context)
-            return listOf(VolumeWidget::class.java, VolumePillWidget::class.java)
-                .any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
-        }
-
-        /** The last widget of one kind is gone; the shared job stops only when the other kind is gone too. */
-        internal fun widgetRemoved(context: Context) {
-            if (anyPlaced(context)) return
-            WidgetLevelJob.cancel(context)
-            lastPublished = null
         }
 
         internal fun openLabel(context: Context, level: VolumeLevel): String {
@@ -83,7 +80,7 @@ class VolumeWidget : AppWidgetProvider() {
             appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
             settings: WidgetSettings = WidgetSettings(),
         ): RemoteViews {
-            val visiblePercent = if (config.showPercentage) level.percent(context.resources.configuration.locales[0]) else null
+            val visiblePercent = config.percentage(level, context.resources.configuration)
             val layout = if (customWidgetColors(config)) R.layout.widget_custom_colors else R.layout.widget_volume
             return RemoteViews(context.packageName, layout).apply {
                 val shortSpacers = if (config.barLength == BarLength.SHORT) View.VISIBLE else View.GONE
