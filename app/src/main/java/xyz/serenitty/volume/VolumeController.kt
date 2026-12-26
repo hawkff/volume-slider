@@ -14,8 +14,8 @@ import androidx.compose.runtime.setValue
  * [onInteraction] is a hook such as an auto-dismiss timer; [onLevelChanged] gets each confirmed change.
  */
 internal class VolumeController(
-    val media: VolumeAccess,
-    private val onLevelChanged: (before: VolumeLevel, after: VolumeLevel) -> Unit = { _, _ -> },
+    private val media: VolumeAccess,
+    private val onLevelChanged: (VolumeLevel) -> Unit = {},
     private val mayWrite: () -> Boolean = { true },
     private val onInteraction: () -> Unit = {},
 ) {
@@ -27,18 +27,10 @@ internal class VolumeController(
     /** Counts everything that invalidates a touch in progress; a touch checks it before each write. */
     private var gestureToken = 0
 
-    val actions = VolumePillActions(
-        onDragStart = ::startDrag,
-        onDragTo = ::dragTo,
-        onStep = ::step,
-        onSet = ::set,
-        onToggleMute = ::toggleMute,
-    )
-
     /** A lifecycle-bound observer that keeps this controller current. [onChange] runs after each reread. */
     fun observer(context: Context, onChange: () -> Unit = {}) = VolumeObserver(
         context,
-        onOutputChange = ::outputChanged,
+        onOutputChange = ::forget,
         onVolumeHint = ::hint,
     ) {
         val actual = media.read()
@@ -46,8 +38,6 @@ internal class VolumeController(
         if (actual != level) invalidate(actual)
         onChange()
     }
-
-    fun outputChanged() = forget()
 
     /**
      * Forgets the pre-mute level, the pending echoes of our writes and any touch, as after an output change or an
@@ -80,16 +70,18 @@ internal class VolumeController(
         level = actual
     }
 
-    private fun startDrag(): DragSession {
+    /** Called at touch-down. Writes nothing. */
+    fun startDrag(): DragSession {
         // No touch is running yet, so a newer reading only becomes this touch's start.
         val actual = media.read()
         show(actual)
         return DragSession(gestureToken, actual)
     }
 
-    private fun dragTo(session: DragSession, target: Int): Boolean {
+    /** Writes a drag target. False cancels the drag until the next touch-down. */
+    fun dragTo(session: DragSession, target: Int): Boolean {
         if (session.token != gestureToken || !mayWrite()) return false
-        if (target == session.acknowledged.current) return true
+        if (session.acknowledged.writableTarget(target) == null) return true
         val result = write(session.acknowledged, target)
         if (result == null) {
             invalidate()
@@ -100,41 +92,39 @@ internal class VolumeController(
     }
 
     /** One step from the level the user saw; a stale [shown] level writes nothing. */
-    private fun step(shown: VolumeLevel, direction: Int) {
-        set(shown, shown.current + direction.compareTo(0))
-    }
+    fun step(shown: VolumeLevel, direction: Int) = set(shown, shown.current + direction.compareTo(0))
 
-    /** True only when Android confirmed the new level. */
-    private fun set(shown: VolumeLevel, target: Int): Boolean {
+    /** An absolute level, guarded by the level [shown] at the time. True only when Android confirmed it. */
+    fun set(shown: VolumeLevel, target: Int): Boolean {
         onInteraction()
         gestureToken++
         if (!mayWrite() || !shown.adjustable) return false
-        if (write(shown, target.coerceIn(shown.min, shown.max)) != null) return true
+        if (write(shown, target) != null) return true
         invalidate()
         return false
     }
 
-    /** Guarded write from [expected]; returns the read-back only when Android confirms [target] on the same output. */
-    private fun write(expected: VolumeLevel, target: Int): VolumeLevel? {
-        if (target == expected.current) return null
+    /** Guarded write from [expected]; returns the read-back only when Android confirms it on the same output, capped at the limit. */
+    private fun write(expected: VolumeLevel, requested: Int): VolumeLevel? {
+        val target = expected.writableTarget(requested) ?: return null
         val result = media.setFromDrag(expected, target) ?: return null
         // Only a confirmed write explains a later broadcast; a rejected one must not hide an outside change.
         ownWrites.record(expected, result)
         val before = level
         show(result)
-        if (before.current != result.current) onLevelChanged(before, result)
+        if (before.current != result.current) onLevelChanged(result)
         return result
     }
 
-    /** [press] is the touch that ends in this tap; a change since its touch-down cancels the tap. */
-    private fun toggleMute(press: DragSession?) {
+    /** Mutes or unmutes. [press] is the touch that ends in this tap; a change since its touch-down cancels the tap. */
+    fun toggleMute(press: DragSession? = null) {
         onInteraction()
         if (press != null && press.token != gestureToken) return
         if (!mayWrite()) return
         val before = media.read()
         invalidate(before)
         if (press != null && before != press.start) return
-        if (!before.adjustable || before.max <= before.min) return
+        if (!before.adjustable) return
         if (before.current > before.min) {
             val result = write(before, before.min)
             if (result == null) invalidate() else muteMemory.muted(before, result)
@@ -146,9 +136,9 @@ internal class VolumeController(
     }
 }
 
-/** Ticks on each confirmed step and a stronger effect at the minimum and maximum. */
+/** Ticks on each confirmed step and a stronger effect at the minimum and at the limit or maximum. */
 internal fun View.feelVolumeChange(after: VolumeLevel) {
-    val atBound = after.current == after.min || after.current == after.max
+    val atBound = after.current == after.min || after.current == after.limit.level(after.min, after.max)
     val effect = when {
         atBound && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM
         atBound -> HapticFeedbackConstants.LONG_PRESS

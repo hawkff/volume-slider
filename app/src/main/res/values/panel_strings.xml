@@ -10,6 +10,10 @@
     <string name="output_wired_headphones">Wired headphones</string>
     <string name="output_usb">USB audio</string>
     <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_with_percentage">%1$s · %2$s</string>
     <string name="output_other">Media output</string>
+    <string name="output_switch">Switch output</string>
+    <string name="output_unavailable">Can’t switch outputs. Try Quick Settings.</string>
+    <string name="panel_play_pause">Play or pause</string>
     <string name="panel_settings">Volume settings</string>
 </resources>

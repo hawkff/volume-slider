@@ -1,6 +1,7 @@
 package xyz.serenitty.volume
 
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -10,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /** Media volume reads and guarded writes; [MediaVolume] is the Android implementation. */
@@ -21,6 +23,10 @@ internal interface VolumeAccess {
 class MediaVolume(context: Context) : VolumeAccess {
     private val app = context.applicationContext
     private val audio = requireNotNull(app.getSystemService(AudioManager::class.java))
+    // Legacy routes expose localized labels, not IDs. Resolve the storage key in one locale.
+    private val routeKeyContext by lazy {
+        app.createConfigurationContext(Configuration().apply { setLocale(Locale.US) })
+    }
     private val notifyWidget = Runnable { VolumeWidget.refresh(app, onlyIfChanged = true) }
 
     override fun read(): VolumeLevel = read(READ_ATTEMPTS)
@@ -34,7 +40,10 @@ class MediaVolume(context: Context) : VolumeAccess {
         repeat(attempts) {
             val before = output()
             val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            if (output() == before) return VolumeLevel(min, max, current, adjustable, before)
+            if (output() == before) {
+                val limits = before.devices.associateWith { ConfigStore.volumeLimit(app, it) }
+                return VolumeLevel(min, max, current, adjustable, before, limits)
+            }
         }
         // The route keeps moving; report a level no guarded write accepts until a later reading settles.
         return VolumeLevel(min, max, audio.getStreamVolume(AudioManager.STREAM_MUSIC), false, output())
@@ -43,19 +52,22 @@ class MediaVolume(context: Context) : VolumeAccess {
     /** The output's identity and its label come from the same query, so they never describe different routes. */
     private fun output(): MediaOutput {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val devices = audio.getAudioDevicesForAttributes(mediaAttributes)
+            val devices = audio.getAudioDevicesForAttributes(mediaAttributes).sortedBy { it.id }
             if (devices.isNotEmpty()) {
-                val first = devices.first()
-                val name = outputName(first.type, first.productName, app::getString)
-                return MediaOutput(devices.map { it.id }.sorted(), name = name)
+                val outputs = devices.map {
+                    val name = outputName(it.type, it.productName, app::getString)
+                    OutputDevice(name, it.type, it.address, it.productName.toString())
+                }
+                return MediaOutput(devices.map { it.id }, devices = outputs)
             }
         }
         // Without a media device query, combine the selected route with the connected outputs; neither alone is enough.
         val route = app.getSystemService(MediaRouter::class.java)?.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
         val routeName = route?.getName(app)?.toString()
-        val signature = route?.let { "$routeName|${it.deviceType}|${it.playbackType}" }.orEmpty()
+        val signature = route?.let { "${it.getName(routeKeyContext)}|${it.deviceType}|${it.playbackType}" }.orEmpty()
         val name = routeName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.output_other)
-        return MediaOutput(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }.sorted(), signature, route, name)
+        val ids = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }.sorted()
+        return MediaOutput(ids, signature, route, listOf(OutputDevice(name, product = signature)))
     }
 
     /** Writes only if [expected] is still current and returns the read-back only if the system applied [level]. */
@@ -65,8 +77,12 @@ class MediaVolume(context: Context) : VolumeAccess {
         return write(target).takeIf { it.confirms(expected, target) }
     }
 
-    /** One step up or down from wherever Android has media volume now; returns the read-back. */
+    /** One step up or down from wherever Android has media volume now, but not up past the limit; returns the read-back. */
     fun adjust(direction: Int): VolumeLevel {
+        val before = read()
+        val target = before.writableTarget(before.current + direction.compareTo(0)) ?: return before
+        // Relative adjustments can unmute a stream at its previous level, even on a downward step.
+        if (before.limit != VolumeLimit.OFF) return setFromDrag(before, target) ?: read()
         val adjustment = if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
         try {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, adjustment, 0)
@@ -181,6 +197,21 @@ internal class MuteMemory {
     }
 }
 
+/** Port IDs change after a reconnect. Devices with the same hidden address and product share a limit. */
+data class OutputDevice(
+    val name: String,
+    private val type: Int = 0,
+    private val address: String? = null,
+    private val product: String = name,
+) {
+    // Keep hardware addresses and user-supplied names out of preference keys.
+    internal val limitKey: String
+        get() {
+            val id = address?.takeUnless { it.isBlank() || it == "02:00:00:00:00:00" || it == "00:00:00:00:00:00" }
+            return "limit." + UUID.nameUUIDFromBytes("$type:${id ?: product}".toByteArray())
+        }
+}
+
 /**
  * Where media plays. The same index on another output is a different loudness. Only Android 13+ media
  * devices identify the output for certain; [legacyRoute] marks the weaker route-plus-devices signature.
@@ -190,9 +221,9 @@ data class MediaOutput(
     val legacyRoute: String? = null,
     /** Compared by reference within this process, alongside the signature; never stored. */
     val legacyRouteInfo: MediaRouter.RouteInfo? = null,
-    /** A short label such as "Phone speaker" or a Bluetooth product name. */
-    val name: String = "",
+    val devices: List<OutputDevice> = emptyList(),
 ) {
+    val name: String = devices.singleOrNull()?.name ?: devices.joinToString { it.name }
     val certain: Boolean get() = legacyRoute == null && deviceIds.isNotEmpty()
 }
 
@@ -202,7 +233,14 @@ data class VolumeLevel(
     val current: Int,
     val adjustable: Boolean,
     val output: MediaOutput = MediaOutput(),
+    val limits: Map<OutputDevice, VolumeLimit> = emptyMap(),
 ) {
+    // Android adjusts the stream once for all active outputs.
+    val limit: VolumeLimit = limits.values.minByOrNull { it.percent } ?: VolumeLimit.OFF
+
+    /** Side keys can pass [limit]; from up there Volume only goes down. */
+    internal val ceiling: Int get() = maxOf(limit.level(min, max), current)
+
     internal val fraction: Double?
         get() = if (max > min) (current.coerceIn(min, max).toDouble() - min) / (max.toDouble() - min) else null
 
@@ -213,11 +251,12 @@ data class VolumeLevel(
 
     // An unstable reading pairs a level and an output from separate queries, so it never confirms a write.
     internal fun confirms(expected: VolumeLevel, target: Int): Boolean =
-        adjustable && current == target && min == expected.min && max == expected.max && output == expected.output
+        adjustable && current == target && min == expected.min && max == expected.max &&
+            output == expected.output && limits == expected.limits
 
     internal fun writableTarget(level: Int): Int? {
         if (!adjustable) return null
-        return level.coerceIn(min, max).takeUnless { it == current }
+        return level.coerceIn(min, ceiling).takeUnless { it == current }
     }
 
     /**

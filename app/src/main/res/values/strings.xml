@@ -2,5 +2,4 @@
     <string name="app_name">Volume</string>
     <string name="volume_tile">Volume</string>
     <string name="volume_tile_percent">Volume %1$s</string>
-    <string name="volume_tile_subtitle">%1$s · %2$s</string>
 </resources>

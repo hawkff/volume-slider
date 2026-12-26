@@ -1,6 +1,6 @@
 package xyz.serenitty.volume
 
-import android.app.KeyguardManager
+import android.Manifest
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -45,6 +46,7 @@ internal class SetupState(
     private val activity: ComponentActivity,
     /** The host's resumed-and-unlocked check, applied when each action runs. */
     private val allowed: () -> Boolean,
+    private val notificationPermission: ActivityResultLauncher<String>,
 ) {
     var tileAdded by mutableStateOf(false)
         private set
@@ -65,6 +67,9 @@ internal class SetupState(
     var overlaySettingsFailed by mutableStateOf(false)
         private set
 
+    var startsAfterRestart by mutableStateOf(false)
+        private set
+
     /** Android 12 and earlier cannot add a tile from the app; only the tile itself reports that it was added. */
     val canRequestTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     private val widgets = AppWidgetManager.getInstance(activity)
@@ -73,20 +78,19 @@ internal class SetupState(
         private set
 
     fun refresh() {
+        startsAfterRestart = ConfigStore.startAfterRestart(activity)
         tileAdded = ConfigStore.tileAdded(activity)
         canRequestWidget = widgets.isRequestPinAppWidgetSupported
-        stripPlaced = widgets.getAppWidgetIds(ComponentName(activity, VolumeWidget::class.java)).isNotEmpty()
-        pillPlaced = widgets.getAppWidgetIds(ComponentName(activity, VolumePillWidget::class.java)).isNotEmpty()
+        stripPlaced = VolumeWidget.ids(activity, VolumeWidget::class.java).isNotEmpty()
+        pillPlaced = VolumeWidget.ids(activity, VolumePillWidget::class.java).isNotEmpty()
         canDrawOverlays = Settings.canDrawOverlays(activity)
         notificationsVisible = FloatingVolumeService.notificationsVisible(activity)
         if (widgetPlaced) widgetHint = null
         if (tileAdded) tileHint = null
     }
 
-    private fun unlocked(): Boolean = activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
-
     fun addTile() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !allowed() || !unlocked()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !allowed()) return
         activity.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
             ComponentName(activity, VolumeTile::class.java),
             activity.getString(R.string.volume_tile),
@@ -105,12 +109,8 @@ internal class SetupState(
         }
     }
 
-    fun addStrip() = addWidget(VolumeWidget::class.java)
-
-    fun addPill() = addWidget(VolumePillWidget::class.java)
-
-    private fun addWidget(provider: Class<*>) {
-        if (!allowed() || !unlocked()) return
+    fun addWidget(provider: Class<*>) {
+        if (!allowed()) return
         val requested = canRequestWidget && try {
             widgets.requestPinAppWidget(ComponentName(activity, provider), null, null)
         } catch (_: IllegalStateException) {
@@ -120,7 +120,7 @@ internal class SetupState(
     }
 
     fun allowOverlay() {
-        if (!allowed() || !activity.hasWindowFocus() || !FloatingVolumeService.isScreenAvailable(activity)) return
+        if (!allowed()) return
         overlaySettingsFailed = try {
             activity.startActivity(Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -134,8 +134,28 @@ internal class SetupState(
 
     fun startFloating() {
         if (!allowed()) return
-        FloatingVolumeService.start(activity)
-        canDrawOverlays = Settings.canDrawOverlays(activity)
+        // Ask first: Android drops a notification posted before the permission, and it would not appear later.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsVisible) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            launchFloating()
+        }
+    }
+
+    /** Also the answer to the notification prompt; the slider starts either way. */
+    fun launchFloating() {
+        FloatingVolumeService.launch(activity)
+        refresh()
+    }
+
+    fun setStartAfterRestart(on: Boolean) {
+        if (!allowed()) return
+        ConfigStore.setStartAfterRestart(activity, on)
+        startsAfterRestart = on
+    }
+
+    fun setVolumeLimit(output: OutputDevice, limit: VolumeLimit) {
+        if (allowed()) ConfigStore.setVolumeLimit(activity, output, limit)
     }
 
     fun stopFloating() {
@@ -190,10 +210,10 @@ private fun WidgetsCard(setup: SetupState) {
         if (setup.canRequestWidget && !(setup.stripPlaced && setup.pillPlaced)) {
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!setup.stripPlaced) {
-                    Button(onClick = setup::addStrip) { Text(stringResource(R.string.control_add_strip)) }
+                    Button(onClick = { setup.addWidget(VolumeWidget::class.java) }) { Text(stringResource(R.string.control_add_strip)) }
                 }
                 if (!setup.pillPlaced) {
-                    Button(onClick = setup::addPill) { Text(stringResource(R.string.control_add_pill)) }
+                    Button(onClick = { setup.addWidget(VolumePillWidget::class.java) }) { Text(stringResource(R.string.control_add_pill)) }
                 }
             }
         }
@@ -227,6 +247,15 @@ internal fun FloatingCard(setup: SetupState) {
         },
     )
 }
+
+@Composable
+internal fun StartCard(setup: SetupState) = SwitchCard(
+    label = R.string.control_start_after_restart,
+    caption = if (setup.canDrawOverlays) R.string.control_start_after_restart_hint else R.string.control_floating_permission,
+    checked = setup.startsAfterRestart,
+    enabled = setup.canDrawOverlays || setup.startsAfterRestart,
+    onCheckedChange = setup::setStartAfterRestart,
+)
 
 /** A card's title with its state or action at the end of the line. */
 @Composable

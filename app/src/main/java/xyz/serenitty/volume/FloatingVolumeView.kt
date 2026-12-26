@@ -31,7 +31,6 @@ import kotlin.math.roundToInt
 
 private const val TOUCH_TARGET_DP = 48
 private const val HANDLE_TOUCH_DP = 24
-private const val HANDLE_LENGTH_DP = 96
 private const val CARD_GAP_DP = 4
 private const val CARD_PADDING_DP = 12
 private const val CARD_WIDTH_DP = 112
@@ -158,9 +157,9 @@ internal class FloatingVolumeView(
         if (config.floatingStyle == FloatingStyle.BAR) {
             return floatingSliderWidth(available, dp(TOUCH_TARGET_DP), config.barLength) to dp(TOUCH_TARGET_DP)
         }
-        if (!expanded) return dp(HANDLE_LENGTH_DP) to dp(HANDLE_TOUCH_DP)
+        if (!expanded) return dp(config.handleSize.lengthDp) to dp(HANDLE_TOUCH_DP)
         val (along, across) = cardSize()
-        return maxOf(along, dp(HANDLE_LENGTH_DP)) to dp(HANDLE_TOUCH_DP + CARD_GAP_DP) + across
+        return maxOf(along, dp(config.handleSize.lengthDp)) to dp(HANDLE_TOUCH_DP + CARD_GAP_DP) + across
     }
 
     private fun cardSize(): Pair<Int, Int> {
@@ -181,7 +180,7 @@ internal class FloatingVolumeView(
     }
 
     private fun handleZone(): RectF {
-        val half = dp(HANDLE_LENGTH_DP) / 2f
+        val half = dp(config.handleSize.lengthDp) / 2f
         return edgeRect(handleCenter - half, handleCenter + half, 0f, dp(HANDLE_TOUCH_DP).toFloat())
     }
 
@@ -236,7 +235,7 @@ internal class FloatingVolumeView(
 
     override fun onDraw(canvas: Canvas) {
         val level = volume.level
-        val enabled = level.adjustable && level.max > level.min
+        val enabled = level.adjustable
         val fraction = (level.fraction ?: 0.0).toFloat()
         val fillColor = if (enabled) colors.primary.toArgb() else colors.onSurface.copy(alpha = 0.38f).toArgb()
         val density = resources.displayMetrics.density
@@ -263,11 +262,12 @@ internal class FloatingVolumeView(
             fill.color = colors.surfaceContainer.toArgb()
             canvas.drawRoundRect(card, corner, corner, fill)
         }
-        val half = dp(HANDLE_LENGTH_DP) / 2f
-        // A 6 dp strip near the screen edge; the rest of the 24 dp zone only catches touches.
-        val visible = edgeRect(handleCenter - half, handleCenter + half, dp(4).toFloat(), dp(10).toFloat())
-        fill.color = colors.outline.copy(alpha = 0.4f).toArgb()
-        canvas.drawRoundRect(visible, dp(3).toFloat(), dp(3).toFloat(), fill)
+        val half = dp(config.handleSize.lengthDp) / 2f
+        // A thin strip near the screen edge; the rest of the 24 dp zone only catches touches.
+        val thickness = dp(config.handleSize.thicknessDp).toFloat()
+        val visible = edgeRect(handleCenter - half, handleCenter + half, dp(4).toFloat(), dp(4) + thickness)
+        fill.color = colors.outline.copy(alpha = config.handleOpacity.alpha).toArgb()
+        canvas.drawRoundRect(visible, thickness / 2, thickness / 2, fill)
         if (!expanded) return
 
         val pill = pill()
@@ -290,7 +290,7 @@ internal class FloatingVolumeView(
         val name = level.output.name
         val gap = dp(LABEL_GAP_DP)
         if (horizontal) {
-            val caption = percentage(level)?.let { context.getString(R.string.settings_preview_caption, name, it) } ?: name
+            val caption = percentage(level)?.let { context.getString(R.string.output_with_percentage, name, it) } ?: name
             drawLabel(canvas, caption, pill.centerX(), pill.top - gap - lineHeight / 2f, width, colors.onSurface.toArgb())
         } else {
             percentage(level)?.let {
@@ -306,8 +306,7 @@ internal class FloatingVolumeView(
         canvas.drawText(shown, 0, shown.length, x, y - (text.ascent() + text.descent()) / 2f, text)
     }
 
-    private fun percentage(level: VolumeLevel): String? =
-        if (config.showPercentage) level.percent(resources.configuration.locales[0]) else null
+    private fun percentage(level: VolumeLevel): String? = config.percentage(level, resources.configuration)
 
     private fun describe(level: VolumeLevel): String = percentage(level) ?: if (level.max > level.min) {
         context.getString(R.string.panel_level_description, level.current, level.max)
@@ -336,7 +335,7 @@ internal class FloatingVolumeView(
             MotionEvent.ACTION_OUTSIDE -> host.collapse()
             MotionEvent.ACTION_DOWN -> {
                 val hit = hit(event.x, event.y)
-                val session = volume.actions.onDragStart()
+                val session = volume.startDrag()
                 part = hit
                 this.session = session
                 pointerId = event.getPointerId(0)
@@ -355,10 +354,6 @@ internal class FloatingVolumeView(
             }
             // Another finger ends the whole touch: no tap, long press or drag until every finger has lifted.
             MotionEvent.ACTION_POINTER_DOWN -> {
-                stopPress()
-                done = true
-            }
-            MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == pointerId) {
                 stopPress()
                 done = true
             }
@@ -417,7 +412,7 @@ internal class FloatingVolumeView(
                 return
             }
             val start = session.start
-            if (!start.adjustable || start.max <= start.min) {
+            if (!start.adjustable) {
                 done = true
                 return
             }
@@ -426,7 +421,7 @@ internal class FloatingVolumeView(
         val target = session.start.relativeDragTarget(dx, dy, dragLength, horizontal, rtl)
         if (target == lastTarget) return
         lastTarget = target
-        if (!volume.actions.onDragTo(session, target)) done = true
+        if (!volume.dragTo(session, target)) done = true
         refresh()
     }
 
@@ -442,7 +437,7 @@ internal class FloatingVolumeView(
         } else if (up != null && tapping && session != null && up.getPointerId(0) == pointerId &&
             hypot(up.rawX - downX, up.rawY - downY) <= slop
         ) {
-            if (onMute) volume.actions.onToggleMute(session) else if (part == Part.HANDLE) host.expand()
+            if (onMute) volume.toggleMute(session) else if (part == Part.HANDLE) host.expand()
         }
         this.session = null
         part = null
@@ -476,13 +471,13 @@ internal class FloatingVolumeView(
         }
         val level = volume.level
         info.className = SeekBar::class.java.name
-        if (level.max <= level.min) return
+        if (level.ceiling <= level.min) return
         @Suppress("DEPRECATION") // The RangeInfo constructor needs API 33.
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
-            AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, level.min.toFloat(), level.max.toFloat(), level.current.toFloat(),
+            AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, level.min.toFloat(), level.ceiling.toFloat(), level.current.toFloat(),
         )
         if (!level.adjustable) return
-        if (level.current < level.max) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (level.current < level.ceiling) info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD)
         if (level.current > level.min) info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD)
         info.addAction(AccessibilityAction.ACTION_SET_PROGRESS)
         if (config.floatingStyle == FloatingStyle.HANDLE) {
@@ -500,20 +495,19 @@ internal class FloatingVolumeView(
             return true
         }
         val level = volume.level
-        val actions = volume.actions
         when (action) {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> actions.onStep(level, 1)
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> actions.onStep(level, -1)
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> if (!volume.step(level, 1)) return false
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> if (!volume.step(level, -1)) return false
             AccessibilityAction.ACTION_SET_PROGRESS.id -> {
                 val requested = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN)
                     ?.takeIf { it.isFinite() } ?: return false
                 // Accessibility services may ask for fractions of a step; move at least one step their way.
                 val target = if (requested > level.current) ceil(requested).toInt() else floor(requested).toInt()
-                actions.onSet(level, target)
+                if (!volume.set(level, target)) return false
             }
             AccessibilityNodeInfo.ACTION_CLICK -> {
                 if (config.floatingStyle != FloatingStyle.HANDLE) return false
-                actions.onToggleMute(null)
+                volume.toggleMute()
             }
             else -> return super.performAccessibilityAction(action, arguments)
         }
@@ -522,8 +516,6 @@ internal class FloatingVolumeView(
         return true
     }
 }
-
-internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
 internal fun floatingSliderWidth(available: Int, touchTarget: Int, length: BarLength): Int {
     return (available * length.fraction).roundToInt().coerceAtLeast(touchTarget)

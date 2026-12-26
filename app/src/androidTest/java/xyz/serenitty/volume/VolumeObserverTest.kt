@@ -15,6 +15,30 @@ class VolumeObserverTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @Test
+    fun changingTheLimitRefreshesTheShownLevelWithoutAnAudioEvent() {
+        val context = instrumentation.targetContext
+        val controller = VolumeController(MediaVolume(context))
+        val before = controller.level
+        val output = before.limits.keys.first()
+        val previous = before.limits.getValue(output)
+        val chosen = if (previous == VolumeLimit.LOW) VolumeLimit.OFF else VolumeLimit.LOW
+        val observer = controller.observer(context)
+        instrumentation.runOnMainSync { observer.start() }
+        try {
+            instrumentation.waitForIdleSync()
+            instrumentation.runOnMainSync { ConfigStore.setVolumeLimit(context, output, chosen) }
+            instrumentation.waitForIdleSync()
+            assertEquals(chosen, controller.level.limits[output])
+            assertEquals(before.current, controller.level.current)
+        } finally {
+            instrumentation.runOnMainSync {
+                observer.stop()
+                ConfigStore.setVolumeLimit(context, output, previous)
+            }
+        }
+    }
+
+    @Test
     fun outputAwayAndBackCancelsTheDragBeforeTheCoalescedRereadAndStopDropsQueuedRereads() {
         var dragCanWrite = false
         var outputChanges = 0

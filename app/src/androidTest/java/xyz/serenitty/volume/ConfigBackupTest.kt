@@ -12,6 +12,7 @@ class ConfigBackupTest {
     private val v2 = """{"schemaVersion":2,"horizontal":false,"palette":"MATERIAL_YOU","dynamicAccents":true,"barLength":"SHORT","barThickness":"SLIM"}"""
     private val v3 = """{"schemaVersion":3,"horizontal":false,"palette":"MATERIAL_YOU","dynamicAccents":true,"barLength":"SHORT","barThickness":"SLIM","showPercentage":false}"""
     private val v4 = """{"schemaVersion":4,"horizontal":false,"palette":"MATERIAL_YOU","dynamicAccents":true,"barLength":"SHORT","barThickness":"SLIM","showPercentage":false,"floatingStyle":"BAR","floatingEdge":"LEFT"}"""
+    private val v5 = v4.replace("\"schemaVersion\":4", "\"schemaVersion\":5").replace("}", ",\"handleSize\":\"LARGE\",\"handleOpacity\":\"FAINT\"}")
     private val sizedConfig = VolumeConfig(barLength = BarLength.SHORT, barThickness = BarThickness.SLIM)
     private val floatingConfig = sizedConfig.copy(floatingStyle = FloatingStyle.BAR, floatingEdge = FloatingEdge.LEFT)
 
@@ -31,9 +32,17 @@ class ConfigBackupTest {
     }
 
     @Test
-    fun encodesVersion4WithTheFloatingStyleAndEdgeButNoPlacement() {
-        assertEquals(v4, ConfigBackup.encode(floatingConfig).decodeToString())
+    fun encodesVersion5WithTheHandleLookButNoPlacementAndStillReadsVersion4() {
+        val config = floatingConfig.copy(handleSize = HandleSize.LARGE, handleOpacity = HandleOpacity.FAINT)
+        assertEquals(v5, ConfigBackup.encode(config).decodeToString())
+        assertEquals(config, ConfigBackup.read(v5.byteInputStream()))
         assertEquals(floatingConfig, ConfigBackup.read(v4.byteInputStream()))
+        rejects(v5.replace(",\"handleSize\":\"LARGE\"", ""))
+        rejects(v4.replace("}", ",\"handleOpacity\":\"FAINT\"}"))
+        rejects(v5.replace("FAINT", "UNKNOWN"))
+        rejects(v5.replace("\"LARGE\"", "2"))
+        rejects(v5.replace("}", ",\"startAfterRestart\":true}"))
+        rejects(v5.replace("}", ",\"limit\":80}"))
     }
 
     @Test
@@ -76,7 +85,7 @@ class ConfigBackupTest {
 
     @Test
     fun rejectsFutureSchemaAndMissingVersion() {
-        rejects(v4.replace("\"schemaVersion\":4", "\"schemaVersion\":5"))
+        rejects(v5.replace("\"schemaVersion\":5", "\"schemaVersion\":6"))
         rejects(v4.replace("\"schemaVersion\":4,", ""))
     }
 

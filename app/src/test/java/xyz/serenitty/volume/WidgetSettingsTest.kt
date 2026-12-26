@@ -7,25 +7,12 @@ import org.junit.Test
 
 class WidgetSettingsTest {
     @Test
-    fun aWidgetWithNothingStoredGetsTheDefaults() {
-        val defaults = WidgetSettings(WidgetOpens.FULL_PANEL, WidgetOrientation.WIDGET_DEFAULT, stepZones = true)
-        assertEquals(defaults, WidgetSettings())
-        assertEquals(defaults, WidgetSettings.decode(null, null, stepZones = true))
-        assertEquals(defaults, WidgetSettings.decode("SIDEWAYS", "DIAGONAL", stepZones = true))
-    }
-
-    @Test
-    fun storedNamesDecodeToTheirValues() {
-        for (opens in WidgetOpens.entries) {
-            for (orientation in WidgetOrientation.entries) {
-                for (stepZones in listOf(false, true)) {
-                    assertEquals(
-                        WidgetSettings(opens, orientation, stepZones),
-                        WidgetSettings.decode(opens.name, orientation.name, stepZones),
-                    )
-                }
-            }
+    fun storedNamesDecodeAndAnythingElseFallsBackToTheDefault() {
+        for (orientation in WidgetOrientation.entries) {
+            assertEquals(orientation, enumOr(orientation.name, WidgetOrientation.WIDGET_DEFAULT))
         }
+        assertEquals(WidgetOrientation.APP_SETTING, enumOr(null, WidgetOrientation.APP_SETTING))
+        assertEquals(WidgetOpens.FULL_PANEL, enumOr("SIDEWAYS", WidgetOpens.FULL_PANEL))
     }
 
     @Test
@@ -41,12 +28,11 @@ class WidgetSettingsTest {
     }
 
     @Test
-    fun onlyTheAppSettingOrAMissingExtraFollowsSettings() {
+    fun onlyTheAppSettingFollowsSettings() {
         for (appHorizontal in listOf(false, true)) {
             assertFalse(panelHorizontal(WidgetOrientation.VERTICAL, appHorizontal))
             assertTrue(panelHorizontal(WidgetOrientation.HORIZONTAL, appHorizontal))
             assertEquals(appHorizontal, panelHorizontal(WidgetOrientation.APP_SETTING, appHorizontal))
-            assertEquals(appHorizontal, panelHorizontal(null, appHorizontal))
         }
     }
 }

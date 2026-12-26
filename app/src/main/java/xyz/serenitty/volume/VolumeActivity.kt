@@ -1,6 +1,5 @@
 package xyz.serenitty.volume
 
-import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,7 +10,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -20,11 +18,9 @@ import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.MATCH_PARENT
 import android.view.WindowManager.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,18 +58,16 @@ internal const val EXTRA_WIDGET_OPENS = "xyz.serenitty.volume.extra.WIDGET_OPENS
 internal const val EXTRA_WIDGET_ORIENTATION = "xyz.serenitty.volume.extra.WIDGET_ORIENTATION"
 
 class VolumeActivity : ComponentActivity() {
-    private val keyguard by lazy { getSystemService(KEYGUARD_SERVICE) as KeyguardManager }
-    private val power by lazy { getSystemService(POWER_SERVICE) as PowerManager }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var volume: VolumeController
     private var config by mutableStateOf(VolumeConfig())
     private var widgetPanel by mutableStateOf(false)
     private var widgetOpens by mutableStateOf(WidgetOpens.FULL_PANEL)
-    private var widgetOrientation by mutableStateOf<WidgetOrientation?>(null)
+    private var widgetOrientation by mutableStateOf(WidgetOrientation.APP_SETTING)
     // The tile keeps the app setting; a widget sends its own orientation.
-    private val horizontal get() = if (widgetPanel) panelHorizontal(widgetOrientation, config.horizontal) else config.horizontal
-    private val horizontalWidgetPanel get() = widgetPanel && widgetOpens == WidgetOpens.COMPACT_STRIP && horizontal
-    private var canOpenSettings by mutableStateOf(false)
+    private val horizontal get() = panelHorizontal(widgetOrientation, config.horizontal)
+    private val horizontalWidgetPanel get() = widgetOpens == WidgetOpens.COMPACT_STRIP && horizontal
+    private var showMediaControls by mutableStateOf(false)
     private var resumed = false
     private var touching = false
     private val dismiss = Runnable { finish() }
@@ -88,7 +83,7 @@ class VolumeActivity : ComponentActivity() {
     }
     private val unlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            canOpenSettings = mayOpenSettings()
+            showMediaControls = mayOpenSettings()
         }
     }
 
@@ -97,11 +92,11 @@ class VolumeActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         // Float the panel above the bottom edge so its rounded corners stay visible.
-        window.attributes = window.attributes.apply { y = (16 * resources.displayMetrics.density).roundToInt() }
+        window.attributes = window.attributes.apply { y = dp(16) }
 
         volume = VolumeController(
             MediaVolume(this),
-            onLevelChanged = { _, after -> window.decorView.feelVolumeChange(after) },
+            onLevelChanged = { window.decorView.feelVolumeChange(it) },
             onInteraction = ::restartDismiss,
         )
         config = ConfigStore.read(this)
@@ -116,23 +111,11 @@ class VolumeActivity : ComponentActivity() {
         }
         setContent {
             VolumeTheme(config) {
-                val level = volume.level
-                val percentage = if (config.showPercentage) {
-                    level.percent(LocalConfiguration.current.locales[0])
-                } else null
-                val outputName = level.output.name
+                val percentage = config.percentage(volume.level, LocalConfiguration.current)
                 if (horizontalWidgetPanel) {
-                    HorizontalWidgetVolumePanel(level, percentage, outputName, config.barThickness, volume.actions)
+                    HorizontalWidgetVolumePanel(volume, percentage, config.barThickness, showMediaControls)
                 } else {
-                    VolumePanel(
-                        level = level,
-                        percentage = percentage,
-                        horizontal = horizontal,
-                        outputName = outputName,
-                        canOpenSettings = !widgetPanel && canOpenSettings,
-                        actions = volume.actions,
-                        onOpenSettings = ::openSettings,
-                    )
+                    VolumePanel(volume, percentage, horizontal, showMediaControls, !widgetPanel, ::openSettings)
                 }
             }
         }
@@ -162,12 +145,7 @@ class VolumeActivity : ComponentActivity() {
     private fun restartDismiss() {
         handler.removeCallbacks(dismiss)
         if (!resumed || touching) return
-        val delay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            getSystemService(AccessibilityManager::class.java)
-                ?.getRecommendedTimeoutMillis(DISMISS_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS)
-                ?: DISMISS_MS
-        } else DISMISS_MS
-        handler.postDelayed(dismiss, delay.toLong())
+        handler.postDelayed(dismiss, controlsTimeout(DISMISS_MS))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -180,10 +158,8 @@ class VolumeActivity : ComponentActivity() {
 
     private fun readLaunch(intent: Intent) {
         widgetPanel = intent.getBooleanExtra(EXTRA_WIDGET_PANEL, false)
-        val opens = intent.getStringExtra(EXTRA_WIDGET_OPENS)
-        val orientation = intent.getStringExtra(EXTRA_WIDGET_ORIENTATION)
-        widgetOpens = WidgetOpens.entries.firstOrNull { it.name == opens } ?: WidgetOpens.FULL_PANEL
-        widgetOrientation = WidgetOrientation.entries.firstOrNull { it.name == orientation }
+        widgetOpens = enumOr(intent.getStringExtra(EXTRA_WIDGET_OPENS), WidgetOpens.FULL_PANEL)
+        widgetOrientation = enumOr(intent.getStringExtra(EXTRA_WIDGET_ORIENTATION), WidgetOrientation.APP_SETTING)
     }
 
     override fun onResume() {
@@ -194,7 +170,7 @@ class VolumeActivity : ComponentActivity() {
         ContextCompat.registerReceiver(
             this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        canOpenSettings = mayOpenSettings()
+        showMediaControls = mayOpenSettings()
         restartDismiss()
     }
 
@@ -208,7 +184,7 @@ class VolumeActivity : ComponentActivity() {
             horizontalWidgetPanel && config.barLength == BarLength.FULL -> MATCH_PARENT
             horizontalWidgetPanel -> (availablePanelWidth() * config.barLength.fraction).roundToInt()
             horizontal -> WRAP_CONTENT
-            else -> minOf(availablePanelWidth(), (240 * resources.displayMetrics.density).roundToInt())
+            else -> minOf(availablePanelWidth(), dp(272))
         }
         window.setLayout(width, WRAP_CONTENT)
     }
@@ -230,18 +206,16 @@ class VolumeActivity : ComponentActivity() {
         handler.removeCallbacks(dismiss)
         unregisterReceiver(unlocked)
         resumed = false
-        canOpenSettings = false
+        showMediaControls = false
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        canOpenSettings = mayOpenSettings()
+        showMediaControls = mayOpenSettings()
     }
 
-    private fun mayOpenSettings(): Boolean =
-        resumed && hasWindowFocus() && power.isInteractive &&
-            !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
+    private fun mayOpenSettings(): Boolean = resumed && hasWindowFocus() && isUnlocked()
 
     private fun openSettings() {
         // Recheck at the tap: the phone can lock after the button was drawn.
@@ -255,14 +229,14 @@ class VolumeActivity : ComponentActivity() {
 
 @Composable
 private fun VolumePanel(
-    level: VolumeLevel,
+    volume: VolumeController,
     percentage: String?,
     horizontal: Boolean,
-    outputName: String,
-    canOpenSettings: Boolean,
-    actions: VolumePillActions,
+    showMediaControls: Boolean,
+    showSettings: Boolean,
     onOpenSettings: () -> Unit,
 ) {
+    val level = volume.level
     val readout = MaterialTheme.typography.headlineLarge
     Surface(
         modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
@@ -279,27 +253,18 @@ private fun VolumePanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // The narrow vertical panel has no room for the output beside the level; it goes under the pill.
-                if (horizontal) {
-                    LevelReadout(level, percentage, readout)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { OutputChip(outputName) }
-                } else {
-                    LevelReadout(level, percentage, readout, Modifier.weight(1f))
-                }
-                if (canOpenSettings) {
+                LevelReadout(level, percentage, readout, Modifier.weight(1f))
+                if (showMediaControls && showSettings) {
                     IconButton(onClick = onOpenSettings) {
                         Icon(painterResource(R.drawable.panel_settings), stringResource(R.string.panel_settings))
                     }
                 }
             }
             VolumePill(
-                level = level,
-                percentage = percentage,
-                horizontal = horizontal,
-                actions = actions,
-                modifier = if (horizontal) Modifier.fillMaxWidth().height(64.dp) else Modifier.size(96.dp, 240.dp),
+                volume, percentage, horizontal,
+                if (horizontal) Modifier.fillMaxWidth().height(64.dp) else Modifier.size(96.dp, 240.dp),
             )
-            if (!horizontal) OutputChip(outputName)
+            PanelOutput(level.output.name, showMediaControls)
             // A fixed volume with no range already says so in place of the level.
             if (!level.adjustable && level.max > level.min) {
                 Text(
@@ -313,13 +278,26 @@ private fun VolumePanel(
 }
 
 @Composable
+private fun PanelOutput(name: String, showMediaControls: Boolean) {
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutputChip(name, Modifier.weight(1f, fill = false), canSwitch = showMediaControls)
+        if (showMediaControls) {
+            IconButton(onClick = { if (context.isUnlocked()) context.playPause() }) {
+                Icon(painterResource(R.drawable.panel_play_pause), stringResource(R.string.panel_play_pause))
+            }
+        }
+    }
+}
+
+@Composable
 private fun HorizontalWidgetVolumePanel(
-    level: VolumeLevel,
+    volume: VolumeController,
     percentage: String?,
-    outputName: String,
     barThickness: BarThickness,
-    actions: VolumePillActions,
+    showMediaControls: Boolean,
 ) {
+    val level = volume.level
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.padding(horizontal = 8.dp),
@@ -335,18 +313,22 @@ private fun HorizontalWidgetVolumePanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(shape = CircleShape, color = colors.surface) {
-                MuteButton(level, actions)
+                IconButton(onClick = { volume.toggleMute() }, Modifier.size(48.dp), enabled = level.adjustable) {
+                    Icon(
+                        painterResource(volumeGlyph(level)),
+                        stringResource(if (level.current <= level.min) R.string.panel_unmute else R.string.panel_mute),
+                        tint = colors.onSurface.copy(alpha = if (level.adjustable) 1f else 0.38f),
+                    )
+                }
             }
             VolumePill(
-                level = level,
-                percentage = percentage,
-                horizontal = true,
-                actions = actions,
-                modifier = Modifier.weight(1f).height(48.dp),
+                volume, percentage, horizontal = true, Modifier.weight(1f).height(48.dp),
                 trackThickness = barThickness.trackDp.dp,
             )
         }
-        CompactLabel(outputName)
+        Surface(shape = CircleShape, color = colors.surface) {
+            PanelOutput(level.output.name, showMediaControls)
+        }
     }
 }
 

@@ -1,7 +1,5 @@
 package xyz.serenitty.volume
 
-import android.app.PendingIntent
-import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -23,7 +21,7 @@ class VolumeTile : TileService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.label = getString(R.string.volume_tile)
             val output = level.output.name
-            tile.subtitle = percent?.let { getString(R.string.volume_tile_subtitle, output, it) } ?: output
+            tile.subtitle = percent?.let { getString(R.string.output_with_percentage, output, it) } ?: output
         } else {
             // Without a subtitle line the label carries the percentage.
             tile.label = percent?.let { getString(R.string.volume_tile_percent, it) } ?: getString(R.string.volume_tile)
@@ -65,14 +63,6 @@ class VolumeTile : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val panel = Intent(this, VolumeActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, panel, PendingIntent.FLAG_IMMUTABLE))
-        } else {
-            // The PendingIntent overload does not exist before Android 14.
-            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
-            startActivityAndCollapse(panel)
-        }
+        openAndCollapse(VolumeActivity::class.java)
     }
 }

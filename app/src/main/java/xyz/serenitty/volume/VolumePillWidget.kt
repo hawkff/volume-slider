@@ -2,7 +2,6 @@ package xyz.serenitty.volume
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -17,19 +16,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** A vertical pill: the top half raises media volume one step, the bottom half lowers it, the middle opens the panel. */
-class VolumePillWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetLevelJob.ensureScheduled(context)
-        VolumeWidget.refresh(context)
-    }
-
+class VolumePillWidget : VolumeWidget() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
-        VolumeWidget.refresh(context)
+        refresh(context)
     }
-
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) = WidgetSettingsStore.delete(context, appWidgetIds)
-
-    override fun onDisabled(context: Context) = VolumeWidget.widgetRemoved(context)
 
     override fun onReceive(context: Context, intent: Intent) {
         val direction = when (intent.action) {
@@ -38,7 +28,7 @@ class VolumePillWidget : AppWidgetProvider() {
             else -> return super.onReceive(context, intent)
         }
         // Android steps from its own current level, never from the level the widget last drew.
-        VolumeWidget.refresh(context, MediaVolume(context).adjust(direction))
+        refresh(context, MediaVolume(context).adjust(direction))
     }
 
     companion object {
@@ -86,7 +76,7 @@ class VolumePillWidget : AppWidgetProvider() {
         ): RemoteViews {
             val size = reported?.takeIf { it.width > 0f && it.height > 0f }
             val steps = settings.stepZones && size != null && pillFitsSteps(size.width, size.height)
-            val visiblePercent = if (config.showPercentage) level.percent(context.resources.configuration.locales[0]) else null
+            val visiblePercent = config.percentage(level, context.resources.configuration)
             val layout = if (customWidgetColors(config)) R.layout.widget_pill_custom_colors else R.layout.widget_pill
             val fill = level.fraction ?: 0.0
             val glyphs = PillGlyphs(
@@ -118,8 +108,8 @@ class VolumePillWidget : AppWidgetProvider() {
                     onAccent = listOf(R.id.widget_pill_plus_on_fill, R.id.widget_pill_minus_on_fill, R.id.widget_pill_speaker_on_fill),
                     onAccentTexts = listOf(R.id.widget_pill_percentage_on_fill),
                 )
-                val label = VolumeWidget.openLabel(context, level)
-                val panel = VolumeWidget.panelPendingIntent(context, appWidgetId, settings, pill = true)
+                val label = openLabel(context, level)
+                val panel = panelPendingIntent(context, appWidgetId, settings, pill = true)
                 for (open in listOf(R.id.widget_pill_open, R.id.widget_pill_open_band)) {
                     setContentDescription(open, label)
                     setOnClickPendingIntent(open, panel)

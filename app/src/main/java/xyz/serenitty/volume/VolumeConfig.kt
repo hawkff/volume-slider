@@ -1,13 +1,68 @@
 package xyz.serenitty.volume
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 
-enum class Palette { MATERIAL_YOU, AMOLED, DRACULA, NORD, AYU }
-enum class BarLength(val fraction: Float) { SHORT(0.5f), MEDIUM(0.75f), FULL(1f) }
-enum class BarThickness(val trackDp: Int) { ULTRA_THIN(4), SLIM(10), REGULAR(20) }
-enum class FloatingStyle { HANDLE, BAR }
-enum class FloatingEdge { LEFT, RIGHT, BOTTOM }
+enum class Palette(@StringRes val label: Int) {
+    MATERIAL_YOU(R.string.settings_material_you),
+    AMOLED(R.string.settings_amoled),
+    DRACULA(R.string.settings_dracula),
+    NORD(R.string.settings_nord),
+    AYU(R.string.settings_ayu),
+}
+
+enum class BarLength(val fraction: Float, @StringRes val label: Int) {
+    SHORT(0.5f, R.string.settings_bar_length_short),
+    MEDIUM(0.75f, R.string.settings_bar_length_medium),
+    FULL(1f, R.string.settings_bar_length_full),
+}
+
+enum class BarThickness(val trackDp: Int, @StringRes val label: Int) {
+    ULTRA_THIN(4, R.string.settings_bar_thickness_ultra_thin),
+    SLIM(10, R.string.settings_bar_thickness_slim),
+    REGULAR(20, R.string.settings_bar_thickness_regular),
+}
+
+enum class FloatingStyle(@StringRes val label: Int) {
+    HANDLE(R.string.settings_floating_handle),
+    BAR(R.string.settings_floating_bar),
+}
+
+enum class FloatingEdge(@StringRes val label: Int) {
+    LEFT(R.string.settings_edge_left),
+    RIGHT(R.string.settings_edge_right),
+    BOTTOM(R.string.settings_edge_bottom),
+}
+
+/** The edge handle's length and thickness; its touch area is always at least 24 dp across. */
+enum class HandleSize(val lengthDp: Int, val thicknessDp: Int, @StringRes val label: Int) {
+    SMALL(64, 4, R.string.settings_handle_small),
+    MEDIUM(96, 6, R.string.settings_handle_medium),
+    LARGE(144, 8, R.string.settings_handle_large),
+}
+
+enum class HandleOpacity(val alpha: Float, @StringRes val label: Int) {
+    FAINT(0.2f, R.string.settings_handle_faint),
+    NORMAL(0.4f, R.string.settings_handle_normal),
+    STRONG(0.8f, R.string.settings_handle_strong),
+}
+
+/** The highest level Volume's own controls set on one output, as a share of its range. */
+enum class VolumeLimit(internal val percent: Int, @StringRes val label: Int) {
+    OFF(100, R.string.settings_limit_off),
+    HIGH(80, R.string.settings_limit_high),
+    MEDIUM(60, R.string.settings_limit_medium),
+    LOW(40, R.string.settings_limit_low);
+
+    /** Round down to a real step so an increase never exceeds the chosen percentage. */
+    internal fun level(min: Int, max: Int): Int = min + (max - min) * percent / 100
+}
+
+/** The constant called [name], or [default] for a missing or unknown name. */
+internal inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+    enumValues<E>().firstOrNull { it.name == name } ?: default
 
 data class VolumeConfig(
     val horizontal: Boolean = false,
@@ -18,27 +73,31 @@ data class VolumeConfig(
     val showPercentage: Boolean = false,
     val floatingStyle: FloatingStyle = FloatingStyle.HANDLE,
     val floatingEdge: FloatingEdge = FloatingEdge.RIGHT,
-)
+    val handleSize: HandleSize = HandleSize.MEDIUM,
+    val handleOpacity: HandleOpacity = HandleOpacity.NORMAL,
+) {
+    /** The percentage to show for [level], or null when it is turned off or there is no range. */
+    internal fun percentage(level: VolumeLevel, configuration: Configuration): String? =
+        if (showPercentage) level.percent(configuration.locales[0]) else null
+}
 
 object ConfigStore {
     internal fun preferences(context: Context) = context.getSharedPreferences("volume_panel", Context.MODE_PRIVATE)
 
     fun read(context: Context): VolumeConfig {
         val prefs = preferences(context)
-        val palette = prefs.getString("palette", null)
-        val barLength = prefs.getString("bar_length", null)
-        val barThickness = prefs.getString("bar_thickness", null)
-        val floatingStyle = prefs.getString("floating_style", null)
-        val floatingEdge = prefs.getString("floating_edge", null)
+        val defaults = VolumeConfig()
         return VolumeConfig(
-            horizontal = prefs.getBoolean("horizontal_slider", false),
-            palette = Palette.entries.firstOrNull { it.name == palette } ?: Palette.MATERIAL_YOU,
-            dynamicAccents = prefs.getBoolean("dynamic_accents", true),
-            barLength = BarLength.entries.firstOrNull { it.name == barLength } ?: BarLength.FULL,
-            barThickness = BarThickness.entries.firstOrNull { it.name == barThickness } ?: BarThickness.ULTRA_THIN,
-            showPercentage = prefs.getBoolean("show_percentage", false),
-            floatingStyle = FloatingStyle.entries.firstOrNull { it.name == floatingStyle } ?: FloatingStyle.HANDLE,
-            floatingEdge = FloatingEdge.entries.firstOrNull { it.name == floatingEdge } ?: FloatingEdge.RIGHT,
+            horizontal = prefs.getBoolean("horizontal_slider", defaults.horizontal),
+            palette = enumOr(prefs.getString("palette", null), defaults.palette),
+            dynamicAccents = prefs.getBoolean("dynamic_accents", defaults.dynamicAccents),
+            barLength = enumOr(prefs.getString("bar_length", null), defaults.barLength),
+            barThickness = enumOr(prefs.getString("bar_thickness", null), defaults.barThickness),
+            showPercentage = prefs.getBoolean("show_percentage", defaults.showPercentage),
+            floatingStyle = enumOr(prefs.getString("floating_style", null), defaults.floatingStyle),
+            floatingEdge = enumOr(prefs.getString("floating_edge", null), defaults.floatingEdge),
+            handleSize = enumOr(prefs.getString("handle_size", null), defaults.handleSize),
+            handleOpacity = enumOr(prefs.getString("handle_opacity", null), defaults.handleOpacity),
         )
     }
 
@@ -52,6 +111,8 @@ object ConfigStore {
             putBoolean("show_percentage", config.showPercentage)
             putString("floating_style", config.floatingStyle.name)
             putString("floating_edge", config.floatingEdge.name)
+            putString("handle_size", config.handleSize.name)
+            putString("handle_opacity", config.handleOpacity.name)
         }
         VolumeWidget.refresh(context)
     }
@@ -74,7 +135,24 @@ object ConfigStore {
         }
     }
 
-    fun isSetupKey(key: String?): Boolean = key == TILE_ADDED
+    fun startAfterRestart(context: Context) = preferences(context).getBoolean(START_AFTER_RESTART, false)
+
+    fun setStartAfterRestart(context: Context, on: Boolean) {
+        preferences(context).edit { putBoolean(START_AFTER_RESTART, on) }
+    }
+
+    fun volumeLimit(context: Context, output: OutputDevice): VolumeLimit =
+        enumOr(preferences(context).getString(output.limitKey, null), VolumeLimit.OFF)
+
+    fun setVolumeLimit(context: Context, output: OutputDevice, limit: VolumeLimit) {
+        preferences(context).edit {
+            if (limit == VolumeLimit.OFF) remove(output.limitKey) else putString(output.limitKey, limit.name)
+        }
+    }
+
+    fun isSetupKey(key: String?): Boolean = key == TILE_ADDED || key == START_AFTER_RESTART
+
+    private const val START_AFTER_RESTART = "start_after_restart"
 
     private const val TILE_ADDED = "tile_added"
     private const val FLOATING_POSITION_PORTRAIT = "floating_position_portrait"
